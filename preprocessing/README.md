@@ -42,10 +42,21 @@ ratio $r$ in sparsity calibration, `calibration/tuning/`). These turned out to h
 effect, so for final reporting the calibration perturbations are merged into the test set, giving a
 **60/40 train / test split**.
 
+## 4. Second split (split2) -- for robustness
+
+A second 60/40 split in which the original 40% evaluation perturbations all move to training; DE
+labels unchanged. Output in `/projects/ychen756/project_perturb_data/csv/split2/`; details and
+statistics in `report.md`.
+
+```
+python preprocessing/resplit_train_test.py --dataset {dataset}
+python preprocessing/split2_summary.py      # statistics table and figure in results/
+python preprocessing/cross_dropped_perts.py --eval_split_dir /projects/ychen756/project_perturb_data/csv/split2 \
+    --train_split_dir /projects/ychen756/project_perturb_data/csv/split1 \
+    --out /projects/ychen756/project_perturb_data/dropped_test_perts_split2.json
+```
+
 ## Helpers
 
 `data_utility.py`: `resolve_repeats` (average duplicated gene columns of an AnnData) and
 `update_DE_DOC_labels` (re-label DE at another p-value / log2FC threshold).
-
-Other code imports these modules as `from preprocessing.<module> import ...` with the repo root on
-`sys.path`.

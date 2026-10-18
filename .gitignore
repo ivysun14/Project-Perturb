@@ -75,3 +75,5 @@ baseline_output/
 table_scripts/
 wikicrow_embeddings/
 .claude/
+report.md
+preprocessing/results
