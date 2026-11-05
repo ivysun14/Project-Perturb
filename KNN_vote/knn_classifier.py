@@ -39,6 +39,9 @@ from sklearn.metrics import classification_report
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+KNN_COLOR = {1: "#2F6DB3", 10: "#5B8CCB"}  # manuscript 1-NN / 10-NN colors
 from majority_vote.analysis_utility import plot_data_summary
 from majority_vote.error_utility import run_error_analysis_from_results
 from analysis_utility import (
@@ -618,9 +621,11 @@ if __name__ == "__main__":
     y_true_combined = np.concatenate([y_true_calib, y_true_test])
     uncertain_combined = np.concatenate([uncertain_calib, uncertain_test])
 
-    metrics_calib    = compute_3class_metrics(y_true_calib,    y_pred_calib,    y_proba_calib)
-    metrics_test     = compute_3class_metrics(y_true_test,     y_pred_test,     y_proba_test)
-    metrics_combined = compute_3class_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    metrics_calib, _ = class_and_curve_metrics(y_true_calib, y_pred_calib, y_proba_calib)
+    metrics_test, _  = class_and_curve_metrics(y_true_test,  y_pred_test,  y_proba_test)
+    metrics_combined, curves_combined = class_and_curve_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    plot_curves(metrics_combined, curves_combined, f'{best_k}-NN ({args.embedding_mode}), {args.dataset_name} within cell line (calibration + test)',
+                os.path.join(args.output_dir, f'{args.dataset_name}_knn_curves_combined'), color=KNN_COLOR.get(best_k, '#2F6DB3'))
 
     def print_metrics(metrics, header):
         print(f"\n{'='*70}")

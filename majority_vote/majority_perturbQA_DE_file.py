@@ -23,7 +23,9 @@ from analysis_utility import (
 )
 from error_utility import run_error_analysis_from_results
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+MV_COLOR = "#798FA7"  # manuscript majority vote edge color
 
 
 def load_and_merge_de_dir(de_path: str, dir_path: str) -> pd.DataFrame:
@@ -117,7 +119,9 @@ if __name__ == "__main__":
     )
     y_true = test_df['label'].values
 
-    metrics = compute_3class_metrics(y_true, y_pred, y_proba=y_proba)
+    metrics, curves = class_and_curve_metrics(y_true, y_pred, y_proba)
+    plot_curves(metrics, curves, f'Majority vote, {args.dataset_name} within cell line (PerturbQA test)',
+                os.path.join(args.output_dir, f'{args.dataset_name}_majority_curves'), color=MV_COLOR)
     print_metrics(metrics, f"RESULTS — {args.dataset_name} test split")
 
     print(f"\n{'='*70}")

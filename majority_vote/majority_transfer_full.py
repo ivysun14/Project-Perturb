@@ -8,7 +8,8 @@ Each input file is a single combined CSV (label: 0=Non-DE, 1=Up, 2=Down) with a
 
 Training uses the train+test splits of the 3 source cell lines (80% of each).
 Evaluation is performed separately on the held-out cell line's calibration set,
-test set, and their combination.
+test set, and their combination, restricted to the common gene universe and
+excluding the dropped perturbations (--gene_universe, --dropped_perts).
 """
 
 import os
@@ -25,7 +26,9 @@ from analysis_utility import (
 )
 from error_utility import run_error_analysis_from_results
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+MV_COLOR = "#798FA7"  # manuscript majority vote edge color
 
 
 def load_de_doc_file(file_path: str) -> pd.DataFrame:
@@ -74,6 +77,8 @@ if __name__ == "__main__":
     parser.add_argument('--dataset_name_train', type=str, required=True, nargs='+', help='Train dataset name(s) (for output files)')
     parser.add_argument('--dataset_name_test', type=str, required=True, help='Test dataset name (for output files)')
     parser.add_argument('--output_dir', type=str, default='results', help='Output directory for results')
+    parser.add_argument('--gene_universe', type=str, required=True, help='CSV with gene_name column; evaluation keeps these genes')
+    parser.add_argument('--dropped_perts', type=str, required=True, help='JSON {dataset: [perts]}; evaluation drops these perts')
     args = parser.parse_args()
 
     if len(args.de_doc_file_train) != len(args.dataset_name_train):
@@ -104,6 +109,12 @@ if __name__ == "__main__":
     # Load held-out cell line and split into calib / test
     print(f"\nLoading held-out test dataset: {args.dataset_name_test}")
     test_full = load_de_doc_file(args.de_doc_file_test)
+    gene_universe = set(pd.read_csv(args.gene_universe)['gene_name'])
+    with open(args.dropped_perts) as f:
+        dropped = set(json.load(f)[args.dataset_name_test.lower()])
+    n_before = len(test_full)
+    test_full = test_full[test_full['gene'].isin(gene_universe) & ~test_full['pert'].isin(dropped)]
+    print(f"  Evaluation filter: {n_before} -> {len(test_full)} pairs (common genes, {len(dropped)} dropped perts)")
     calib_df   = test_full[test_full['split_calib'] == 'calibration'].reset_index(drop=True)
     test_df    = test_full[test_full['split_calib'] == 'test'].reset_index(drop=True)
     combined_df = pd.concat([calib_df, test_df], ignore_index=True)
@@ -142,9 +153,11 @@ if __name__ == "__main__":
     print(f"\nUnseen genes ({len(unseen_genes)}) saved to {unseen_path}")
 
     # Compute metrics for all 3 evaluation sets
-    metrics_calib    = compute_3class_metrics(y_true_calib,    y_pred_calib)
-    metrics_test     = compute_3class_metrics(y_true_test,     y_pred_test)
-    metrics_combined = compute_3class_metrics(y_true_combined, y_pred_combined)
+    metrics_calib, _ = class_and_curve_metrics(y_true_calib, y_pred_calib, y_proba_calib)
+    metrics_test, _  = class_and_curve_metrics(y_true_test,  y_pred_test,  y_proba_test)
+    metrics_combined, curves_combined = class_and_curve_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    plot_curves(metrics_combined, curves_combined, f'Majority vote, {args.dataset_name_test} cross cell line (trained on {train_name})',
+                os.path.join(args.output_dir, f'{args.dataset_name_test}_transfer_curves_combined'), color=MV_COLOR)
 
     print_metrics(metrics_calib,    "RESULTS — Calibration Set (20%)")
     print_metrics(metrics_test,     "RESULTS — Test Set (20%)")

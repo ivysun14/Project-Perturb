@@ -35,6 +35,9 @@ from sklearn.metrics import classification_report
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+KNN_COLOR = {1: "#2F6DB3", 10: "#5B8CCB"}  # manuscript 1-NN / 10-NN colors
 from majority_vote.analysis_utility import plot_data_summary
 from majority_vote.error_utility import run_error_analysis_from_results
 from analysis_utility import (
@@ -605,7 +608,9 @@ if __name__ == "__main__":
     )
     y_true = test_df['label'].values
 
-    metrics = compute_3class_metrics(y_true, y_pred, y_proba)
+    metrics, curves = class_and_curve_metrics(y_true, y_pred, y_proba)
+    plot_curves(metrics, curves, f'{best_k}-NN ({args.embedding_mode}), {args.dataset_name} within cell line (PerturbQA test)',
+                os.path.join(args.output_dir, f'{args.dataset_name}_knn_curves'), color=KNN_COLOR.get(best_k, '#2F6DB3'))
 
     print(f"\n{'='*70}")
     print("FINAL RESULTS")

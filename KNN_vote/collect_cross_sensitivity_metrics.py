@@ -4,7 +4,7 @@ collect_cross_sensitivity_metrics.py
 Collect all cross-cell-line sensitivity analysis metrics into one CSV.
 
 Reads prediction files from KNN_sensitivity_full_cross_expr/results/ and
-applies the same perturbation and gene filters used in metric_drop_perts_*nn.py:
+applies the same perturbation and gene filters used in the model workflow:
   1. Restrict genes to the common gene universe.
   2. Drop perturbations in the per-dataset dropped_test_perts list.
 

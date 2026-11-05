@@ -3,8 +3,8 @@ knn_classifier_transfer.py
 ===========================
 
 Weighted KNN classifier (GenePT embeddings) for cross-cell-line transfer prediction.
-Trains on the train splits of N source datasets and predicts on the test split of one
-held-out target dataset.
+Trains on train + test splits of N source datasets and evaluates calibration + test
+of the held-out target, restricted to common genes and retained perturbations.
 
 When the same (perturbation, gene) pair appears in multiple source datasets, the labels
 are resolved by majority vote *before* building the training label dictionary.  This
@@ -22,7 +22,9 @@ from typing import Dict, List, Tuple, Optional, Union
 from sklearn.metrics import classification_report
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+KNN_COLOR = {1: "#2F6DB3", 10: "#5B8CCB"}  # manuscript 1-NN / 10-NN colors
 from majority_vote.analysis_utility import plot_data_summary
 from majority_vote.error_utility import run_error_analysis_from_results
 from analysis_utility import (
@@ -316,8 +318,10 @@ def predict_knn_batch(test_df: pd.DataFrame,
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description='KNN transfer: train on N cell lines, test on 1 (GenePT / ESM2 / WikiCrow / co-path).')
-    parser.add_argument('--train_de_doc_file', type=str, required=True, nargs='+', help='DE_DOC CSV file(s) for source datasets (train split used)')
-    parser.add_argument('--test_de_doc_file', type=str, required=True, help='DE_DOC CSV file for the target dataset (test split used)')
+    parser.add_argument('--train_de_doc_file', type=str, required=True, nargs='+', help='DE_DOC CSV files for source datasets (train + test splits used)')
+    parser.add_argument('--test_de_doc_file', type=str, required=True, help='DE_DOC CSV for the target dataset (calibration + test splits used)')
+    parser.add_argument('--gene_universe', required=True, help='CSV with the evaluation gene_name universe')
+    parser.add_argument('--dropped_perts', required=True, help='JSON mapping cell lines to excluded evaluation perturbations')
     parser.add_argument('--embedding_file', type=str, default=None, help='Path to primary embedding pkl file (required for genept/esm2/wikicrow modes)')
     parser.add_argument('--embedding_file2', type=str, default=None, help='(optional) Path to secondary embedding pkl to merge in')
     parser.add_argument('--embedding_mode', type=str, required=True,
@@ -405,6 +409,9 @@ if __name__ == "__main__":
     print(f"{'='*70}")
     calib_df = load_de_doc_file(args.test_de_doc_file, splits=['calibration'])
     test_df  = load_de_doc_file(args.test_de_doc_file, splits=['test'])
+    gene_universe = set(pd.read_csv(args.gene_universe)['gene_name'])
+    with open(args.dropped_perts) as f:
+        dropped_perts = set(json.load(f)[args.test_dataset_name.lower()])
 
     # TESTING PURPOSE ONLY
     if args.subsample is not None:
@@ -425,6 +432,15 @@ if __name__ == "__main__":
     train_dfs = [df[~df['pert'].isin(effective_drop_set)] for df in train_dfs]
     calib_df  = calib_df[~calib_df['pert'].isin(effective_drop_set)]
     test_df   = test_df[~test_df['pert'].isin(effective_drop_set)]
+    # Preserve random tie-break draws from the original prediction order.
+    calib_prediction_df, test_prediction_df = calib_df, test_df
+    calib_keep = (calib_df['gene'].isin(gene_universe) & ~calib_df['pert'].isin(dropped_perts)).to_numpy()
+    test_keep = (test_df['gene'].isin(gene_universe) & ~test_df['pert'].isin(dropped_perts)).to_numpy()
+    calib_df = calib_df[calib_keep].reset_index(drop=True)
+    test_df = test_df[test_keep].reset_index(drop=True)
+    print(f"  Evaluation filter: calibration {len(calib_prediction_df)} -> {len(calib_df)} pairs; "
+          f"test {len(test_prediction_df)} -> {len(test_df)} pairs "
+          f"(common genes, {len(dropped_perts)} dropped perts)")
     print(f"\nAfter filtering: train perts={sum(df['pert'].nunique() for df in train_dfs)}, "
           f"calib perts={calib_df['pert'].nunique()}, "
           f"test perts={test_df['pert'].nunique()}")
@@ -494,8 +510,10 @@ if __name__ == "__main__":
             copath_neighbors=copath_neighbors,
         )
 
-    y_pred_calib, y_proba_calib, _ = predict_split(calib_df, "calibration")
-    y_pred_test,  y_proba_test,  _ = predict_split(test_df,  "test")
+    y_pred_calib, y_proba_calib, _ = predict_split(calib_prediction_df, "calibration")
+    y_pred_test,  y_proba_test,  _ = predict_split(test_prediction_df, "test")
+    y_pred_calib, y_proba_calib = y_pred_calib[calib_keep], y_proba_calib[calib_keep]
+    y_pred_test, y_proba_test = y_pred_test[test_keep], y_proba_test[test_keep]
 
     y_true_calib     = calib_df['label'].values
     y_true_test      = test_df['label'].values
@@ -503,9 +521,11 @@ if __name__ == "__main__":
     y_proba_combined = np.concatenate([y_proba_calib, y_proba_test], axis=0)
     y_true_combined  = np.concatenate([y_true_calib, y_true_test])
 
-    metrics_calib    = compute_3class_metrics(y_true_calib,    y_pred_calib,    y_proba_calib)
-    metrics_test     = compute_3class_metrics(y_true_test,     y_pred_test,     y_proba_test)
-    metrics_combined = compute_3class_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    metrics_calib, _ = class_and_curve_metrics(y_true_calib, y_pred_calib, y_proba_calib)
+    metrics_test, _  = class_and_curve_metrics(y_true_test,  y_pred_test,  y_proba_test)
+    metrics_combined, curves_combined = class_and_curve_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    plot_curves(metrics_combined, curves_combined, f'{args.k}-NN ({args.embedding_mode}), {args.test_dataset_name} cross cell line (trained on {train_name})',
+                os.path.join(args.output_dir, f'{transfer_name}_knn_transfer_curves_combined'), color=KNN_COLOR.get(args.k, '#2F6DB3'))
 
     def print_metrics(metrics, header):
         print(f"\n{'='*70}")

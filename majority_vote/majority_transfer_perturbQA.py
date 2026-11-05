@@ -5,7 +5,8 @@ Gene-based majority vote baseline for PerturbQA cross-cell-line evaluation.
 
 Training: ALL (perturbation, gene) pairs from 3 source cell lines — both 'train'
 and 'test' splits — restricted to the common gene universe across all 4 datasets.
-Evaluation: 'test' split of the held-out cell line, restricted to the same gene universe.
+Evaluation: 'test' split of the held-out cell line, restricted to the same gene universe
+and excluding the dropped perturbations (--dropped_perts).
 
 When the same (perturbation, gene) pair appears in multiple source cell lines,
 the majority vote is trained on the combined pool; the per-gene majority class
@@ -14,6 +15,7 @@ is computed from all source observations together.
 
 import os
 import sys
+import json
 import numpy as np
 import pandas as pd
 import argparse
@@ -25,7 +27,9 @@ from analysis_utility import (
 )
 from error_utility import run_error_analysis_from_results
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+MV_COLOR = "#798FA7"  # manuscript majority vote edge color
 
 
 def load_and_merge_de_dir(de_path: str, dir_path: str) -> pd.DataFrame:
@@ -90,6 +94,8 @@ if __name__ == "__main__":
                         help='Direction CSV file for the held-out cell line')
     parser.add_argument('--gene_universe_file', type=str, required=True,
                         help='CSV with column "gene_name" listing the common gene universe')
+    parser.add_argument('--dropped_perts', type=str, required=True,
+                        help='JSON {dataset: [perts]}; evaluation drops these perts')
     parser.add_argument('--dataset_name_train', type=str, required=True, nargs='+',
                         help='Source dataset name(s)')
     parser.add_argument('--dataset_name_test',  type=str, required=True,
@@ -140,8 +146,10 @@ if __name__ == "__main__":
     print(f"{'='*70}")
     test_full = load_and_merge_de_dir(args.de_file_test, args.dir_file_test)
     test_df   = test_full[test_full['split'] == 'test'].reset_index(drop=True)
-    test_df   = test_df[test_df['gene'].isin(gene_universe)].reset_index(drop=True)
-    print(f"After gene filter: {len(test_df)} pairs  "
+    with open(args.dropped_perts) as f:
+        dropped = set(json.load(f)[args.dataset_name_test.lower()])
+    test_df   = test_df[test_df['gene'].isin(gene_universe) & ~test_df['pert'].isin(dropped)].reset_index(drop=True)
+    print(f"After gene filter and dropping {len(dropped)} perts: {len(test_df)} pairs  "
           f"({test_df['pert'].nunique()} perts, {test_df['gene'].nunique()} genes)")
 
     train_name = "+".join(args.dataset_name_train)
@@ -158,7 +166,9 @@ if __name__ == "__main__":
     )
     y_true = test_df['label'].values
 
-    metrics = compute_3class_metrics(y_true, y_pred, y_proba=y_proba)
+    metrics, curves = class_and_curve_metrics(y_true, y_pred, y_proba)
+    plot_curves(metrics, curves, f'Majority vote, {args.dataset_name_test} cross cell line (PerturbQA, trained on {train_name})',
+                os.path.join(args.output_dir, f'{args.dataset_name_test}_majority_transfer_curves'), color=MV_COLOR)
     print_metrics(metrics, f"RESULTS — {args.dataset_name_test} (transfer: {train_name})")
 
     print(f"\n{'='*70}")

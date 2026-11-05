@@ -41,7 +41,9 @@ from sklearn.metrics import classification_report
 from sklearn.exceptions import ConvergenceWarning
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+LR_COLOR = "#52B7B0"  # manuscript LogReg color
 from majority_vote.analysis_utility import plot_data_summary
 from majority_vote.error_utility import run_error_analysis_from_results
 
@@ -330,6 +332,10 @@ if __name__ == "__main__":
                         help='(cross-cell-line) Comma-separated DE_DOC CSVs for training cell lines')
     parser.add_argument('--test_de_doc_file', type=str, default=None,
                         help='(cross-cell-line) DE_DOC CSV for the held-out test cell line')
+    parser.add_argument('--dataset_name_test', choices=['K562', 'RPE1', 'HepG2', 'Jurkat'],
+                        help='(cross-cell-line) Held-out cell line for the dropped-perturbation lookup')
+    parser.add_argument('--gene_universe', help='(cross-cell-line) CSV with the evaluation gene_name universe')
+    parser.add_argument('--dropped_perts', help='(cross-cell-line) JSON mapping cell lines to excluded perturbations')
     parser.add_argument('--embedding_file', type=str, required=True, help='Path to primary GenePT embedding pkl')
     parser.add_argument('--embedding_file2', type=str, default=None, help='Path to secondary GenePT embedding pkl (merged into primary)')
     parser.add_argument('--dataset_name', type=str, required=True, help='Dataset name used for output file naming')
@@ -352,6 +358,9 @@ if __name__ == "__main__":
                      "--train_de_doc_files + --test_de_doc_file.")
     if cross_mode and (args.train_de_doc_files is None or args.test_de_doc_file is None):
         parser.error("Cross-cell-line mode requires both --train_de_doc_files and --test_de_doc_file.")
+    if cross_mode and any(value is None for value in
+                          (args.dataset_name_test, args.gene_universe, args.dropped_perts)):
+        parser.error("Cross-cell-line mode requires --dataset_name_test, --gene_universe, and --dropped_perts.")
 
     print("=" * 70)
     print("Per-Gene Logistic Regression: Perturbation-Gene Prediction")
@@ -397,6 +406,14 @@ if __name__ == "__main__":
         test_cell_df = pd.read_csv(args.test_de_doc_file)
         if 'split_calib' not in test_cell_df.columns:
             raise ValueError(f"CSV '{args.test_de_doc_file}' must have a 'split_calib' column")
+        gene_universe = set(pd.read_csv(args.gene_universe)['gene_name'])
+        with open(args.dropped_perts) as f:
+            dropped = set(json.load(f)[args.dataset_name_test.lower()])
+        n_before = len(test_cell_df)
+        test_cell_df = test_cell_df[
+            test_cell_df['gene'].isin(gene_universe) & ~test_cell_df['pert'].isin(dropped)]
+        print(f"  Evaluation filter: {n_before} -> {len(test_cell_df)} pairs "
+              f"(common genes, {len(dropped)} dropped perts)")
         calib_df = test_cell_df[test_cell_df['split_calib'] == 'calibration'].reset_index(drop=True)
         test_df  = test_cell_df[test_cell_df['split_calib'] == 'test'].reset_index(drop=True)
         print(f"\nTarget calib: {len(calib_df)} pairs  |  Target test: {len(test_df)} pairs")
@@ -473,9 +490,11 @@ if __name__ == "__main__":
     # ------------------------------------------------------------------ #
     # Metrics and reporting                                                #
     # ------------------------------------------------------------------ #
-    metrics_calib    = compute_3class_metrics(y_true_calib,    y_pred_calib,    y_proba_calib)
-    metrics_test     = compute_3class_metrics(y_true_test,     y_pred_test,     y_proba_test)
-    metrics_combined = compute_3class_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    metrics_calib, _ = class_and_curve_metrics(y_true_calib, y_pred_calib, y_proba_calib)
+    metrics_test, _  = class_and_curve_metrics(y_true_test,  y_pred_test,  y_proba_test)
+    metrics_combined, curves_combined = class_and_curve_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    plot_curves(metrics_combined, curves_combined, f'LogReg, {args.dataset_name} ' + ('within cell line' if within_mode else 'cross cell line') + ' (calibration + test)',
+                os.path.join(args.output_dir, f'{args.dataset_name}_logreg_curves_combined'), color=LR_COLOR)
 
     def print_metrics(metrics, header):
         print(f"\n{'='*70}")

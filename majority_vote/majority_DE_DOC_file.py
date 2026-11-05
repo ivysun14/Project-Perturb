@@ -32,7 +32,9 @@ from analysis_utility import (
 )
 from error_utility import run_error_analysis_from_results
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+MV_COLOR = "#798FA7"  # manuscript majority vote edge color
 
 
 def load_de_doc_file(file_path: str) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -125,9 +127,11 @@ if __name__ == "__main__":
     y_proba_combined = np.concatenate([y_proba_calib, y_proba_test], axis=0)
     y_true_combined  = np.concatenate([y_true_calib, y_true_test])
 
-    metrics_calib    = compute_3class_metrics(y_true_calib,    y_pred_calib)
-    metrics_test     = compute_3class_metrics(y_true_test,     y_pred_test)
-    metrics_combined = compute_3class_metrics(y_true_combined, y_pred_combined)
+    metrics_calib, _ = class_and_curve_metrics(y_true_calib, y_pred_calib, y_proba_calib)
+    metrics_test, _  = class_and_curve_metrics(y_true_test,  y_pred_test,  y_proba_test)
+    metrics_combined, curves_combined = class_and_curve_metrics(y_true_combined, y_pred_combined, y_proba_combined)
+    plot_curves(metrics_combined, curves_combined, f'Majority vote, {args.dataset_name} within cell line (calibration + test)',
+                os.path.join(args.output_dir, f'{args.dataset_name}_curves_combined'), color=MV_COLOR)
 
     print_metrics(metrics_calib,    "RESULTS — Calibration Set (20%)")
     print_metrics(metrics_test,     "RESULTS — Test Set (20%)")

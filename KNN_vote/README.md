@@ -23,39 +23,56 @@ Each valid neighbour casts a weighted vote: weight = cosine similarity (1 − co
 Train on the 60% train split using GenePT embeddings, report performance on the 40% test set within the same cell line.
 
 ```
-# example: K562, k=10 (k ∈ {1, 10} both run)
+# from KNN_vote/; example: K562, k = 1 on split1 (manuscript); repeat for each dataset and k in {1, 10}
+# for split2: read csv/split2/DE_DOC_K562_splitted.csv and write to KNN_full_within_expr_split2/results
+DATA=/projects/ychen756/project_perturb_data
+GENEPT=${DATA}/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.
+GENEPT_ADD=${DATA}/embedding/additional_genePT_embeddings.pkl
 python knn_classifier.py \
-    --de_doc_file     ${DATA_DIR}/DE_DOC_K562_splitted.csv \
-    --embedding_file  ${EMBED_DIR}/GenePT_gene_protein_embedding_model_3_text.pickle. \
-    --embedding_file2 ${EMBED_DIR}/additional_genePT_embeddings.pkl \
+    --de_doc_file     ${DATA}/csv/split1/DE_DOC_K562_splitted.csv \
+    --embedding_file  ${GENEPT} \
+    --embedding_file2 ${GENEPT_ADD} \
     --embedding_mode  genept \
-    --dataset_name    K562_GenePT_k10 \
+    --dataset_name    K562_GenePT_k1 \
     --output_dir      KNN_full_within_expr/results \
-    --skip_cv --k     10
+    --skip_cv --k     1
 ```
 
 ### 2. Full dataset — cross-cell-line (GenePT only)
 
 Train using the `train` and `test` splits of 3 non-target cell lines (duplicate (pert, gene) pairs resolved by majority vote) with GenePT embeddings, report performance on the 40% test set of the target cell line.
 
+Evaluation keeps only `common_gene_universe.csv` genes and excludes the held-out line's dropped
+perturbations before metrics are computed. Filtered calibration, test, and combined predictions and metrics,
+plus combined PR/ROC plots, are saved directly in `results/` for both k = 1 and k = 10.
+
+Prediction order is preserved so random vote ties match the original workflow followed by filtering.
+
 ```
-# example: held-out cell line = K562, trained on the other 3, k=10
+# from KNN_vote/; example: held-out K562, k = 1 on split1 (manuscript), trained on the other 3;
+# repeat for each held-out line and k in {1, 10}
+# for split2: keep the training files on split1, but read the held-out line from csv/split2/ and write to
+# KNN_full_cross_expr_split2/results
+# also change --dropped_perts to dropped_test_perts_split2.json
+DATA=/projects/ychen756/project_perturb_data
+GENEPT=${DATA}/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.
+GENEPT_ADD=${DATA}/embedding/additional_genePT_embeddings.pkl
 python knn_classifier_transfer.py \
-    --train_de_doc_file  ${DATA_DIR}/DE_DOC_RPE1_splitted.csv ${DATA_DIR}/DE_DOC_HepG2_splitted.csv ${DATA_DIR}/DE_DOC_Jurkat_splitted.csv \
-    --test_de_doc_file   ${DATA_DIR}/DE_DOC_K562_splitted.csv \
-    --embedding_file     ${EMBED_DIR}/GenePT_gene_protein_embedding_model_3_text.pickle. \
-    --embedding_file2    ${EMBED_DIR}/additional_genePT_embeddings.pkl \
+    --train_de_doc_file  ${DATA}/csv/split1/DE_DOC_RPE1_splitted.csv ${DATA}/csv/split1/DE_DOC_HepG2_splitted.csv ${DATA}/csv/split1/DE_DOC_Jurkat_splitted.csv \
+    --test_de_doc_file   ${DATA}/csv/split1/DE_DOC_K562_splitted.csv \
+    --gene_universe      ${DATA}/common_gene_universe.csv \
+    --dropped_perts      ${DATA}/dropped_test_perts.json \
+    --embedding_file     ${GENEPT} \
+    --embedding_file2    ${GENEPT_ADD} \
     --embedding_mode     genept \
     --train_dataset_name RPE1 HepG2 Jurkat \
     --test_dataset_name  K562 \
-    --k                  10 \
+    --k                  1 \
     --output_dir         KNN_full_cross_expr/results
 
-# recompute metrics after filtering to the common gene universe and dropping low-coverage perturbations
-python compute_cross_filtered_metrics.py
 ```
 
-- Raw metrics in `results/` are unfiltered (`STATE_eval_set=NA`); use `cross_genept_metrics_filtered.csv` for filtered metrics.
+- Full-data cross metrics and curves in `results/` are already filtered; no separate filtering step is needed.
 
 ### 3. PerturbQA — within-cell-line (GenePT only)
 
@@ -77,6 +94,10 @@ python knn_classifier_perturbQA.py \
 
 Train using all (perturbation, gene) pairs from 3 non-target cell lines restricted to the common gene universe with GenePT embeddings, report performance on the PerturbQA test split of the target cell line.
 
+Evaluation retains only existing PerturbQA test pairs in the common gene universe and excludes
+the held-out line's dropped perturbations. Filtered predictions, metrics, and PR/ROC plots are
+saved directly in `results/` for both k = 1 and k = 10.
+
 ```
 # example: held-out cell line = K562, trained on the other 3, k=10
 python knn_classifier_transfer_perturbQA.py \
@@ -87,14 +108,13 @@ python knn_classifier_transfer_perturbQA.py \
     --test_dir_file       ${PQADATA}/k562-dir.csv \
     --test_dataset_name   K562 \
     --gene_universe_file  ${GENE_UNIVERSE} \
+    --dropped_perts       /projects/ychen756/project_perturb_data/dropped_test_perts_QA.json \
     --embedding_file      ${EMBED_DIR}/GenePT_gene_protein_embedding_model_3_text.pickle. \
     --embedding_file2     ${EMBED_DIR}/additional_genePT_embeddings.pkl \
     --embedding_mode      genept \
     --output_dir          KNN_perturbQA_cross_expr/results \
     --k                   10
 
-# recompute metrics after additionally dropping low-coverage test perturbations
-python compute_cross_filtered_metrics.py
 ```
 
 - Gene universe filter is applied at run time; prediction files in `results/` are already restricted to the common gene universe.
@@ -134,6 +154,8 @@ Same as Experiment 2, restricted to perturbations covered by all 4 embedding typ
 python knn_classifier_transfer.py \
     --train_de_doc_file  ${DATA_DIR}/DE_DOC_RPE1_splitted.csv ${DATA_DIR}/DE_DOC_HepG2_splitted.csv ${DATA_DIR}/DE_DOC_Jurkat_splitted.csv \
     --test_de_doc_file   ${DATA_DIR}/DE_DOC_K562_splitted.csv \
+    --gene_universe      /projects/ychen756/project_perturb_data/common_gene_universe.csv \
+    --dropped_perts      /projects/ychen756/project_perturb_data/dropped_test_perts.json \
     --train_dataset_name RPE1 HepG2 Jurkat \
     --test_dataset_name  K562 \
     --embedding_file     ${EMBED_DIR}/GenePT_gene_protein_embedding_model_3_text.pickle. \
@@ -147,7 +169,7 @@ python knn_classifier_transfer.py \
 python collect_cross_sensitivity_metrics.py
 ```
 
-- `STATE_eval_set=True` in the collected summary (metrics recomputed after gene/pert filtering); pre-computed metrics CSVs in `results/` are unfiltered and unused by the collection script.
+- New full-data cross runs already save filtered metrics in `results/`. The collector also applies the same filters when reading predictions, so it can still process older unfiltered runs.
 
 ### 6. Sensitivity analysis — PerturbQA (all 4 embedding types)
 
@@ -185,6 +207,7 @@ python knn_classifier_transfer_perturbQA.py \
     --test_dir_file       ${PQADATA}/k562-dir.csv \
     --test_dataset_name   K562 \
     --gene_universe_file  ${GENE_UNIVERSE} \
+    --dropped_perts       /projects/ychen756/project_perturb_data/dropped_test_perts_QA.json \
     --embedding_file      ${EMBED_DIR}/GenePT_gene_protein_embedding_model_3_text.pickle. \
     --embedding_file2     ${EMBED_DIR}/additional_genePT_embeddings.pkl \
     --embedding_mode      genept \
@@ -196,7 +219,7 @@ python knn_classifier_transfer_perturbQA.py \
 python collect_cross_sensitivity_metrics_perturbQA.py
 ```
 
-- Gene universe filter applied at run time; pert-drop filter applied post-hoc in the collection script (`STATE_eval_set=True`).
+- New PerturbQA cross runs save filtered metrics in `results/`. The collection script retains its filters for compatibility with older outputs.
 
 ## Other Scripts
 

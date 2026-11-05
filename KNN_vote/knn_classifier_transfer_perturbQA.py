@@ -5,7 +5,8 @@ Cross-cell-line KNN transfer for PerturbQA data.
 
 Training: ALL (pert, gene) pairs from 3 source cell lines (both 'train' and 'test' splits),
           restricted to the common gene universe across all 4 PerturbQA datasets.
-Test:     'test'-split pairs from the held-out cell line, restricted to the same gene universe.
+Test:     Existing 'test' pairs from the held-out line, restricted to common genes
+          and excluding that line's dropped perturbations.
 
 When the same (perturbation, gene) pair appears in multiple source datasets, labels are
 resolved by majority vote before building the training dictionary.
@@ -14,6 +15,7 @@ resolved by majority vote before building the training dictionary.
 import os
 import sys
 import argparse
+import json
 import warnings
 import numpy as np
 import pandas as pd
@@ -21,7 +23,9 @@ from typing import Dict, List, Tuple, Optional, Union
 from sklearn.metrics import classification_report
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+KNN_COLOR = {1: "#2F6DB3", 10: "#5B8CCB"}  # manuscript 1-NN / 10-NN colors
 from majority_vote.analysis_utility import plot_data_summary
 from majority_vote.error_utility import run_error_analysis_from_results
 from analysis_utility import (
@@ -292,6 +296,8 @@ if __name__ == "__main__":
                         help='Direction CSV file for the held-out target dataset')
     parser.add_argument('--gene_universe_file', type=str, required=True,
                         help='CSV with column "gene_name" listing the common gene universe')
+    parser.add_argument('--dropped_perts', required=True,
+                        help='JSON mapping cell lines to excluded test perturbations')
     parser.add_argument('--embedding_file', type=str, default=None,
                         help='Primary embedding pkl file (required for genept/esm2/wikicrow)')
     parser.add_argument('--embedding_file2', type=str, default=None,
@@ -390,7 +396,9 @@ if __name__ == "__main__":
     print(f"\n[gene universe] Restricting all data to {len(gene_universe)} common genes")
     train_dfs = [df[df['gene'].isin(gene_universe)].reset_index(drop=True)
                  for df in train_dfs]
-    test_df   = test_df[test_df['gene'].isin(gene_universe)].reset_index(drop=True)
+    with open(args.dropped_perts) as f:
+        dropped_perts = set(json.load(f)[args.test_dataset_name.lower()])
+    test_df = test_df[test_df['gene'].isin(gene_universe)].reset_index(drop=True)
     print(f"  After gene filter: "
           + ", ".join(f"{n}={df['pert'].nunique()}p/{df['gene'].nunique()}g"
                       for n, df in zip(args.train_dataset_name, train_dfs))
@@ -406,6 +414,12 @@ if __name__ == "__main__":
     train_dfs = [df[~df['pert'].isin(effective_drop_set)].reset_index(drop=True)
                  for df in train_dfs]
     test_df   = test_df[~test_df['pert'].isin(effective_drop_set)].reset_index(drop=True)
+    # Preserve random tie-break draws from the original prediction order.
+    prediction_df = test_df
+    test_keep = ~test_df['pert'].isin(dropped_perts).to_numpy()
+    test_df = test_df[test_keep].reset_index(drop=True)
+    print(f"  Evaluation filter: {len(prediction_df)} -> {len(test_df)} test pairs "
+          f"after dropping {len(dropped_perts)} perts")
     print(f"\nAfter pert filter: "
           + ", ".join(f"{n}={df['pert'].nunique()}p"
                       for n, df in zip(args.train_dataset_name, train_dfs))
@@ -449,11 +463,11 @@ if __name__ == "__main__":
 
     print(f"\n{'='*70}")
     print(f"Predicting on test set (K={args.k}, expandable search)")
-    print(f"  {len(test_df)} pairs, {test_df['pert'].nunique()} perts")
+    print(f"  {len(prediction_df)} prediction pairs; {len(test_df)} retained for evaluation")
     print(f"{'='*70}")
 
     y_pred, y_proba, uncertain_mask = predict_knn_batch(
-        test_df=test_df,
+        test_df=prediction_df,
         train_df=train_df,
         train_pert_names=train_pert_names,
         embedding_dict=embedding_dict,
@@ -463,9 +477,12 @@ if __name__ == "__main__":
         verbose=True,
         copath_neighbors=copath_neighbors,
     )
+    y_pred, y_proba, uncertain_mask = y_pred[test_keep], y_proba[test_keep], uncertain_mask[test_keep]
     y_true = test_df['label'].values
 
-    metrics = compute_3class_metrics(y_true, y_pred, y_proba)
+    metrics, curves = class_and_curve_metrics(y_true, y_pred, y_proba)
+    plot_curves(metrics, curves, f'{args.k}-NN ({args.embedding_mode}), {args.test_dataset_name} cross cell line (PerturbQA, trained on {train_name})',
+                os.path.join(args.output_dir, f'{transfer_name}_knn_transfer_curves'), color=KNN_COLOR.get(args.k, '#2F6DB3'))
 
     print(f"\n{'='*70}")
     print(f"RESULTS — {args.test_dataset_name} (transfer: {train_name} → {transfer_name})")

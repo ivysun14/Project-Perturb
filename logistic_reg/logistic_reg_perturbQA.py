@@ -17,7 +17,8 @@ Modes:
     Train on ALL (pert, gene) pairs from 3 source cell lines (both splits),
     restricted to the common gene universe. Duplicate (pert, gene) pairs
     across cell lines are resolved by majority vote (same as full cross).
-    Evaluate on 'test' split of held-out cell line, restricted to gene universe.
+    Evaluate existing 'test' pairs of the held-out line, restricted to common genes
+    and excluding that line's dropped perturbations.
     No unseen-gene JSON (common universe guarantees coverage).
 
 Shared helpers (load_embeddings, build_feature_matrix, build_label_matrix,
@@ -28,6 +29,7 @@ logistic_reg.py in the same directory.
 import os
 import sys
 import argparse
+import json
 import warnings
 import numpy as np
 import pandas as pd
@@ -44,7 +46,9 @@ from logistic_reg import (
 )
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from metrics.class_metrics import compute_3class_metrics
+from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+
+LR_COLOR = "#52B7B0"  # manuscript LogReg color
 from majority_vote.analysis_utility import plot_data_summary
 from majority_vote.error_utility import run_error_analysis_from_results
 
@@ -119,6 +123,7 @@ if __name__ == "__main__":
                         help='(cross) Direction CSV file for held-out cell line')
     parser.add_argument('--gene_universe_file', type=str, default=None,
                         help='(cross) CSV with column "gene_name" for common gene universe')
+    parser.add_argument('--dropped_perts', help='(cross) JSON mapping cell lines to excluded test perturbations')
     parser.add_argument('--dataset_name_test', type=str, default=None,
                         help='(cross) Held-out dataset name for output file naming')
     # Shared
@@ -147,7 +152,7 @@ if __name__ == "__main__":
         parser.error("--dataset_name is required in within mode.")
     if cross_mode:
         for flag in ('--dir_file_train', '--de_file_test', '--dir_file_test',
-                     '--gene_universe_file', '--dataset_name_test'):
+                     '--gene_universe_file', '--dataset_name_test', '--dropped_perts'):
             attr = flag.lstrip('-').replace('-', '_')
             if getattr(args, attr) is None:
                 parser.error(f"{flag} is required in cross mode.")
@@ -209,8 +214,11 @@ if __name__ == "__main__":
         print(f"{'='*70}")
         held_out = load_and_merge_de_dir(args.de_file_test, args.dir_file_test)
         test_df  = held_out[held_out['split'] == 'test'].reset_index(drop=True)
-        test_df  = test_df[test_df['gene'].isin(gene_universe)].reset_index(drop=True)
-        print(f"  After gene filter: {len(test_df)} pairs  "
+        with open(args.dropped_perts) as f:
+            dropped_perts = set(json.load(f)[ds_name.lower()])
+        test_df = test_df[test_df['gene'].isin(gene_universe) &
+                          ~test_df['pert'].isin(dropped_perts)].reset_index(drop=True)
+        print(f"  After gene filter and dropping {len(dropped_perts)} perts: {len(test_df)} pairs  "
               f"({test_df['pert'].nunique()} perts, {test_df['gene'].nunique()} genes)")
 
         task_name = "3class_logreg_perturbQA_cross"
@@ -258,7 +266,9 @@ if __name__ == "__main__":
     # ------------------------------------------------------------------ #
     # Metrics                                                              #
     # ------------------------------------------------------------------ #
-    metrics = compute_3class_metrics(y_true, y_pred, y_proba=y_proba)
+    metrics, curves = class_and_curve_metrics(y_true, y_pred, y_proba)
+    plot_curves(metrics, curves, f'LogReg, {ds_name} ' + ('within cell line' if within_mode else 'cross cell line') + ' (PerturbQA test)',
+                os.path.join(args.output_dir, f'{ds_name}_logreg' + ('' if within_mode else '_transfer') + '_curves'), color=LR_COLOR)
     print_metrics(metrics, f"RESULTS — {ds_name} test split")
 
     print(f"\n{'='*70}")

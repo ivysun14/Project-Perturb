@@ -6,6 +6,8 @@ DE_full_within_expr/
 DE_full_cross_expr/
 DE_PerturbQA_within_expr/
 DE_PerturbQA_cross_expr/
+DE_full_within_expr_split2/
+DE_full_cross_expr_split2/
 
 # unused scripts
 process_CD4_TCell.py
