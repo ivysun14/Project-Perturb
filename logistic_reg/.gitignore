@@ -6,3 +6,5 @@ logreg_0.01_full_within_expr/
 logreg_0.01_full_cross_expr/
 logreg_0.01_perturbQA_within_expr/
 logreg_0.01_perturbQA_cross_expr/
+logreg_0.01_full_within_expr_split2/
+logreg_0.01_full_cross_expr_split2/

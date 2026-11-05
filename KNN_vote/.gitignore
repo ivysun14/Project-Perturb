@@ -7,6 +7,8 @@
 # experiments
 KNN_full_within_expr/
 KNN_full_cross_expr/
+KNN_full_within_expr_split2/
+KNN_full_cross_expr_split2/
 KNN_perturbQA_within_expr/
 KNN_perturbQA_cross_expr/
 KNN_sensitivity_full_cross_expr/
