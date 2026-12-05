@@ -32,7 +32,7 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     add_common_args(parser)
-    add_data_args(parser)
+    add_data_args(parser, include_dataset=False)
     parser.add_argument("--output-dir", default=None, help="Root output directory containing <cell>_<mode>.")
     parser.add_argument("--run-dir", default=None, help="Concrete trained run directory.")
     parser.add_argument("--run-name", default=None, help="Run name under --output-dir. Defaults to <cell>_<mode>.")
@@ -44,7 +44,7 @@ def parse_args() -> argparse.Namespace:
         "--prediction-modes",
         choices=("mean", "sampling", "both"),
         default="sampling",
-        help="Run deterministic mean prediction, sampling prediction, or both.",
+        help="Export decoder mu, sampled counts, or both (latent sampling is retained).",
     )
     return parser.parse_args()
 
@@ -80,15 +80,15 @@ def main() -> None:
         args.checkpoint,
         "--prediction_sample_multiplier",
         args.sample_size,
-        "--split_csv_path",
-        args.split_csv,
-        "--split_column",
-        args.split_column,
         "--calib_split_groups",
         args.calib_split_groups,
         "--toml_name",
         args.toml_name,
     ]
+    if args.split_csv is not None:
+        base_cmd.extend(["--split_csv_path", args.split_csv])
+    if args.split_column is not None:
+        base_cmd.extend(["--split_column", args.split_column])
     if args.use_split_gene_space is not None:
         base_cmd.extend(["--use_split_gene_space", args.use_split_gene_space])
     if args.dropped_test_perts_json:

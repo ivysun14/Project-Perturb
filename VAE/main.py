@@ -53,8 +53,8 @@ def main(
     seed=42,
     log="train.log",
     stage="train",
-    split_set_train="train",
-    split_set_test="test",
+    split_set_train=None,
+    split_set_test="test,calibration",
     split_set_calibration="calibration",
     dataset_dir="data/h5ad_objects",
     split_csv_path="data/csv/DE_DOC_{cell}_splitted.csv",
@@ -78,6 +78,8 @@ def main(
     train_continue : bool, default=False
         Whether to resume training from saved checkpoint.
     """
+    if split_set_train is None:
+        split_set_train = "train,test" if mode == "cross" else "train"
     cell_lines = ["K562", "RPE1", "Jurkat", "HepG2"]
     data_path_dict = {
         cell: os.path.join(dataset_dir, f"{cell}_raw.h5ad")
@@ -233,8 +235,9 @@ if __name__ == '__main__':
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--log", type=str, default="train.log")
     parser.add_argument("--stage", type=str, choices=["train", "test", "calibration"], default="train")
-    parser.add_argument("--split_set_train", type=str, default="train")
-    parser.add_argument("--split_set_test", type=str, default="test")
+    parser.add_argument("--split_set_train", type=str, default=None,
+                        help="Defaults to train,test for cross; train for within.")
+    parser.add_argument("--split_set_test", type=str, default="test,calibration")
     parser.add_argument("--split_set_calibration", type=str, default="calibration")
     parser.add_argument("--dataset_dir", type=str, default="data/h5ad_objects")
     parser.add_argument(

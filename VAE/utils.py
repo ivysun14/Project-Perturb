@@ -163,7 +163,7 @@ def balancer(adata, cell_line_key="cell_line", target_col="gene"):
             temp = adata_p.copy()[adata_p.obs[cell_line_key] == cls]
             index = np.random.choice(range(len(temp)), max_number)
             if sparse.issparse(temp.X):
-                temp_x = temp.X.A[index]
+                temp_x = temp.X.toarray()[index]
             else:
                 temp_x = temp.X[index]
             all_data_x.append(temp_x)

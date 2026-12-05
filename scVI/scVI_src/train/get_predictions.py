@@ -23,6 +23,10 @@ from torch.utils.data import Subset
 from tqdm import tqdm
 
 from cell_load.utils.modules import get_datamodule
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from scVI_src.models.scvi._utils import (
     _load_dropped_test_perts,
     _read_split_genes,
@@ -34,9 +38,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 torch.multiprocessing.set_sharing_strategy("file_system")
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+
+from scVI_src.truth import truth_path, write_counts_truth
 
 
 def parse_args():
@@ -192,6 +195,7 @@ def load_control_adata_for_export(
     cell_type_key: str | None = None,
     cell_type_value: str | None = None,
     gene_space: list[str] | None = None,
+    batch_col: str = "gem_group",
 ) -> anndata.AnnData:
     """
     Load control cells used to anchor exported prediction AnnData objects.
@@ -218,6 +222,9 @@ def load_control_adata_for_export(
         if file_manager is not None:
             file_manager.close()
     obs = pd.DataFrame({pert_col: [control_pert] * control_adata.n_obs}, index=control_adata.obs_names)
+    if batch_col not in control_adata.obs.columns:
+        raise KeyError(f"Column {batch_col!r} not found in control dataset obs: {dataset_path}")
+    obs["gem_group"] = pd.Categorical(control_adata.obs[batch_col].astype(str).to_numpy())
     if cell_type_key and cell_type_value is not None:
         obs[cell_type_key] = [str(cell_type_value)] * control_adata.n_obs
     return anndata.AnnData(X=control_adata.X, obs=obs, var=_build_var_frame(control_adata))
@@ -268,6 +275,7 @@ def build_vae_scgen_style_adata(
     cell_types: list[str] | None = None,
     cell_type_key: str | None = None,
     var_frame: pd.DataFrame | None = None,
+    gem_groups: list[str] | None = None,
 ) -> anndata.AnnData:
     """
     Build an AnnData export containing predictions and optional control cells.
@@ -286,6 +294,10 @@ def build_vae_scgen_style_adata(
             f"Prediction matrix width {matrix.shape[1]} does not match control gene dimension {control_adata.n_vars}."
         )
     pred_obs = pd.DataFrame({pert_col: [str(name) for name in pert_names]})
+    if gem_groups is not None:
+        if len(gem_groups) != matrix.shape[0] or pd.isna(gem_groups).any():
+            raise ValueError("gem_group values must be nonmissing and match prediction rows.")
+        pred_obs["gem_group"] = pd.Categorical([str(value) for value in gem_groups])
     if cell_types is not None and cell_type_key:
         if len(cell_types) != matrix.shape[0]:
             raise ValueError(
@@ -900,6 +912,7 @@ def export_predictions_manual_h5ad(
     logger.info("Prediction use sampling: %s", prediction_use_sampling)
 
     pert_col = cfg["data"]["kwargs"].get("pert_col", "gene")
+    batch_col = cfg["data"]["kwargs"].get("batch_col") or "gem_group"
     control_pert = cfg["data"]["kwargs"].get("control_pert", "non-targeting")
     mode_suffix = "cross" if cfg["model"]["kwargs"].get("mode", "within") == "cross" else "within"
     cell_type_key = cfg["data"]["kwargs"].get("cell_type_key", "cell_type")
@@ -924,6 +937,7 @@ def export_predictions_manual_h5ad(
             cell_type_key=cell_type_key if mode_suffix == "cross" else None,
             cell_type_value=str(cfg["model"]["kwargs"].get("cell_line", cfg.get("name", ""))) if mode_suffix == "cross" else None,
             gene_space=gene_space,
+            batch_col=batch_col,
         )
 
     model.eval()
@@ -938,6 +952,7 @@ def export_predictions_manual_h5ad(
     final_preds, final_reals = [], []
     all_pert_names, all_real_pert_names = [], []
     all_cell_types, all_real_cell_types = [], []
+    all_gem_groups = []
     write_true = math.isclose(sample_multiplier, 1.0)
 
     logger.info("Generating predictions on test set using manual loop...")
@@ -963,9 +978,15 @@ def export_predictions_manual_h5ad(
             pred_np = batch_preds["preds"].float().cpu().numpy()
             names = _as_list(batch_preds["pert_name"], pred_np.shape[0])
             cell_types = _normalize_row_values(batch_preds.get("cell_type"), pred_np.shape[0], default_value="unknown")
+            if batch_preds.get("batch_name") is None:
+                raise ValueError("Prediction batch is missing batch_name; cannot export gem_group.")
+            gem_groups = _as_list(batch_preds["batch_name"], pred_np.shape[0])
+            if len(gem_groups) != pred_np.shape[0] or pd.isna(gem_groups).any():
+                raise ValueError("Batch gem_group values must be nonmissing and match prediction rows.")
             final_preds.append(pred_np)
             all_pert_names.extend(names)
             all_cell_types.extend(cell_types)
+            all_gem_groups.extend(gem_groups)
             if write_true:
                 final_reals.append(batch_preds["X"].float().cpu().numpy())
                 all_real_pert_names.extend(names)
@@ -994,6 +1015,7 @@ def export_predictions_manual_h5ad(
         cell_types=all_cell_types if mode_suffix == "cross" else None,
         cell_type_key=cell_type_key if mode_suffix == "cross" else None,
         var_frame=pred_var_frame,
+        gem_groups=all_gem_groups,
     )
     adata_real = None
     if write_true:
@@ -1005,6 +1027,7 @@ def export_predictions_manual_h5ad(
             cell_types=all_real_cell_types if mode_suffix == "cross" else None,
             cell_type_key=cell_type_key if mode_suffix == "cross" else None,
             var_frame=pred_var_frame,
+            gem_groups=all_gem_groups,
         )
 
     os.makedirs(prediction_dir, exist_ok=True)
@@ -1048,6 +1071,7 @@ def export_predictions_manual_h5ad(
                     cell_type_key=cell_type_key,
                     cell_type_value=non_holdout_cell_line,
                     gene_space=gene_space,
+                    batch_col=batch_col,
                 )
                 line_out_adata = anndata.concat(
                     [line_pred, line_control],
@@ -1062,6 +1086,15 @@ def export_predictions_manual_h5ad(
                 )
                 line_out_adata.write_h5ad(out)
                 logger.info("Saved split calibration prediction to %s", out)
+                if adata_real is not None:
+                    line_real = adata_real[adata_real.obs[cell_type_key].astype(str) == str(non_holdout_cell_line)].copy()
+                    line_truth = anndata.concat([line_real, line_control], join="inner", merge="same")
+                    true_out = str(truth_path(out, "scvi"))
+                    write_counts_truth(
+                        line_truth, line_out_adata, true_out,
+                        pert_col=pert_col,
+                        already_log1p=parse_bool(cfg["data"]["kwargs"].get("is_log1p", False)),
+                    )
                 saved_count += 1
 
             if saved_count == 0:
@@ -1073,14 +1106,24 @@ def export_predictions_manual_h5ad(
         out = os.path.join(prediction_dir, f"{cell_line}_cross{pred_suffix}.h5ad")
         adata_pred.write_h5ad(out)
         logger.info("Saved adata_pred to %s", out)
-    else:
         if adata_real is not None:
-            true_out = os.path.join(prediction_dir, f"{cell_line}_within_true{pred_suffix}.h5ad")
-            adata_real.write_h5ad(true_out)
-            logger.info("Saved adata_real to %s", true_out)
+            true_out = str(truth_path(out, "scvi"))
+            write_counts_truth(
+                adata_real, adata_pred, true_out, pert_col=pert_col,
+                already_log1p=parse_bool(cfg["data"]["kwargs"].get("is_log1p", False)),
+            )
+            logger.info("Saved counts truth to %s", true_out)
+    else:
+        out = os.path.join(prediction_dir, f"{cell_line}_within{pred_suffix}.h5ad")
+        if adata_real is not None:
+            true_out = str(truth_path(out, "scvi"))
+            write_counts_truth(
+                adata_real, adata_pred, true_out, pert_col=pert_col,
+                already_log1p=parse_bool(cfg["data"]["kwargs"].get("is_log1p", False)),
+            )
+            logger.info("Saved counts truth to %s", true_out)
         else:
             logger.info("Skipping within_true export for sample multiplier %s.", sample_multiplier)
-        out = os.path.join(prediction_dir, f"{cell_line}_within{pred_suffix}.h5ad")
         adata_pred.write_h5ad(out)
         logger.info("Saved adata_pred to %s", out)
 

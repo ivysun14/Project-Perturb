@@ -7,42 +7,37 @@ Run all commands from `scVI/` (pass `--help` to `scripts/train.py`, `scripts/pre
 ## Prerequisites
 
 - **Environment:** Python 3.10+ with `torch`, `lightning`, `hydra-core`, `omegaconf`, `anndata`, `scanpy`, `numpy`, `pandas`, `pyyaml`, `tqdm`, `h5py`, `torchmetrics`, `transformers`, and `cell_load`.
-- **Inputs:** `<CELL_LINE>_raw.h5ad` (`adata.X` expression matrix), a per-perturbation split CSV (`pert` + split column), and optional perturbation embeddings.
+- **Inputs:** `<CELL_LINE>_raw.h5ad` (`adata.X` expression matrix), a per-perturbation split CSV (`pert` + split column), and required perturbation embeddings.
 - **Default paths:** `--dataset-dir data/h5ad_objects`, `--split-csv "data/csv/DE_DOC_<CELL_LINE>_splitted.csv"`, `--output-dir outputs` (writes to `<output-dir>/<run-name>/`, default `<CELL_LINE>_<mode>`).
-- **Optional embeddings & environment overrides:**
+- **Required embeddings & environment overrides:**
   ```bash
   export SCVI_DATA_ROOT=/path/to/data
   export SCVI_DATASET_DIR=/path/to/h5ad_objects
-  export SCVI_SPLIT_CSV=/path/to/csv/DE_DOC_HepG2_splitted.csv
+  export SCVI_SPLIT_CSV="/path/to/csv/DE_DOC_{cell_line}_splitted.csv"
   export SCVI_SPLIT_COLUMN=split_calib
   export SCVI_OUTPUT_ROOT=/path/to/run_root
   export SCVI_PERT_EMBEDDING_PATHS="data/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.,data/embedding/additional_genePT_embeddings.pkl"
   ```
-  Embeddings can also be passed directly via repeated `--pert-embedding-path` flags.
+  Embeddings can also be passed directly via repeated `--pert-embedding-path` flags. In `SCVI_SPLIT_CSV`, `{cell_line}` is replaced by the value of `--cell-line`.
 
 ## Train
 
 ```bash
 # Cross-cell-line
-python scripts/train.py --cell-line HepG2 --mode cross
+python scripts/train.py --cell-line HepG2 --mode cross \
+    --train-split-groups train,test --test-split-groups test,calibration
 
 # Within-cell-line
 python scripts/train.py --cell-line Jurkat --mode within \
-    --train-split-groups train --test-split-groups test
+    --train-split-groups train --test-split-groups test,calibration
 
 # PerturbQA (cross-cell-line example)
 python scripts/train.py --cell-line RPE1 --mode cross \
-    --split-csv data/perturbqa_datasets/rpe1-de.csv --split-column split \
-    --test-split-groups test --calib-split-groups "" \
-    --use-split-gene-space true --dropped-test-perts-json /path/to/dropped_test_perts_QA.json
-
-# Custom data paths
-python scripts/train.py --cell-line HepG2 --mode cross \
-    --dataset-dir /path/to/h5ad_objects \
-    --split-csv /path/to/csv/DE_DOC_HepG2_splitted.csv \
-    --output-dir /path/to/outputs \
-    --pert-embedding-path /path/to/embedding/GenePT_gene_protein_embedding_model_3_text.pickle. \
-    --pert-embedding-path /path/to/embedding/additional_genePT_embeddings.pkl
+    --split-csv "${SCVI_DATA_ROOT}/perturbqa_datasets/rpe1-de.csv" --split-column split \
+    --train-split-groups train,test --test-split-groups test --calib-split-groups "" \
+    --use-split-gene-space true \
+    --dropped-test-perts-json "${SCVI_DATA_ROOT}/perturbqa_metrics/dropped_test_perts_QA.json" \
+    --output-dir "${SCVI_OUTPUT_ROOT}/outputs_qa_AD"
 ```
 
 ## Predict (Test & Calibration)
@@ -56,16 +51,16 @@ python scripts/predict.py --cell-line Jurkat --mode within --prediction-modes bo
 
 # Test prediction — PerturbQA
 python scripts/predict.py --cell-line RPE1 --mode cross \
-    --split-csv data/perturbqa_datasets/rpe1-de.csv --split-column split \
-    --test-split-groups test --use-split-gene-space true --prediction-modes both
+    --output-dir "${SCVI_OUTPUT_ROOT}/outputs_qa_AD" \
+    --split-csv "${SCVI_DATA_ROOT}/perturbqa_datasets/rpe1-de.csv" --split-column split \
+    --test-split-groups test --use-split-gene-space true \
+    --dropped-test-perts-json "${SCVI_DATA_ROOT}/perturbqa_metrics/dropped_test_perts_QA.json" \
+    --prediction-modes both
 
-# Test prediction — custom paths
-python scripts/predict.py --cell-line HepG2 --mode cross \
-    --output-dir /path/to/outputs \
-    --split-csv /path/to/csv/DE_DOC_HepG2_splitted.csv --prediction-modes both
-
-# Calibration-set prediction (for follow-up post-calibration)
-python scripts/predict_calib.py --cell-line HepG2 --prediction-modes both
-python scripts/predict.py --cell-line Jurkat --mode within \
-    --run-name Jurkat_within_calib --test-split-groups calibration --prediction-modes both
+# Cross-cell-line split2 evaluation (using saved split1 checkpoint)
+python scripts/predict_split2_cross.py --cell_line HepG2 \
+    --old_run "${SCVI_OUTPUT_ROOT}/outputs/HepG2_cross" \
+    --output_dir "${SCVI_OUTPUT_ROOT}/outputs_split2/HepG2_cross" \
+    --data_root "${SCVI_DATA_ROOT}" \
+    --split2_csv "${SCVI_DATA_ROOT}/csv/split2/DE_DOC_HepG2_splitted.csv"
 ```

@@ -61,8 +61,6 @@ def default_train_split_groups(mode: str) -> str:
 
 
 def default_train_prediction_groups(mode: str) -> str:
-    if mode != "cross":
-        return "test"
     return "test,calibration"
 
 
@@ -152,19 +150,20 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dry-run", action="store_true", help="Print the command without running it.")
 
 
-def add_data_args(parser: argparse.ArgumentParser) -> None:
+def add_data_args(parser: argparse.ArgumentParser, include_dataset: bool = True) -> None:
     """
     Add dataset and split-file arguments shared across wrappers.
     """
-    parser.add_argument(
-        "--dataset-dir",
-        default=env_default("SCVI_DATASET_DIR"),
-        help="Directory containing <CELL_LINE>_raw.h5ad files.",
-    )
+    if include_dataset:
+        parser.add_argument(
+            "--dataset-dir",
+            default=env_default("SCVI_DATASET_DIR"),
+            help="Directory containing <CELL_LINE>_raw.h5ad files.",
+        )
     parser.add_argument(
         "--split-csv",
         default=env_default("SCVI_SPLIT_CSV"),
-        help="Perturbation split CSV. Defaults to data/csv/DE_DOC_<CELL_LINE>_splitted.csv.",
+        help="Split CSV. Training defaults to data/csv/DE_DOC_<CELL_LINE>_splitted.csv; prediction reuses the saved path unless overridden. Supports {cell_line} from --cell-line.",
     )
     parser.add_argument(
         "--split-column",
@@ -197,23 +196,30 @@ def resolve_common_paths(args, task: str) -> None:
     """
     if args.cell_line is None:
         args.cell_line = default_cell_line(task)
-    if args.dataset_dir is None:
-        args.dataset_dir = str(DEFAULT_DATASET_DIR)
-    if args.split_csv is None:
-        args.split_csv = str(default_split_csv(args.cell_line))
-    if args.split_column is None:
-        args.split_column = default_split_column()
+    if task == "train":
+        if args.dataset_dir is None:
+            args.dataset_dir = str(DEFAULT_DATASET_DIR)
+        if args.split_csv is None:
+            args.split_csv = str(default_split_csv(args.cell_line))
+        if args.split_column is None:
+            args.split_column = default_split_column()
+    for name in ("dataset_dir", "split_csv", "dropped_test_perts_json"):
+        value = getattr(args, name, None)
+        if value:
+            if name == "split_csv":
+                value = value.replace("{cell_line}", args.cell_line)
+            setattr(args, name, str(Path(value).expanduser().resolve()))
 
 
 def resolve_output_dir(args) -> str:
     if getattr(args, "output_dir", None):
-        return args.output_dir
+        return str(Path(args.output_dir).expanduser().resolve())
     return str(default_output_dir())
 
 
 def resolve_run_dir(args) -> str:
     if getattr(args, "run_dir", None):
-        return args.run_dir
+        return str(Path(args.run_dir).expanduser().resolve())
     output_dir = resolve_output_dir(args)
     run_name = getattr(args, "run_name", None) or f"{args.cell_line}_{args.mode}"
     return str(Path(output_dir) / run_name)

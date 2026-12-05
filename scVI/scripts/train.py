@@ -6,6 +6,7 @@ CLI wrapper for launching scVI training with project defaults.
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from common import (
     DEFAULT_EMBEDDING_PATHS,
@@ -64,14 +65,23 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Perturbation embedding pickle path. Repeat to merge multiple files, or set SCVI_PERT_EMBEDDING_PATHS as a comma-separated list.",
     )
-    parser.add_argument("--no-pert-embeddings", action="store_true", help="Do not pass perturbation embedding paths from the environment.")
     parser.add_argument(
         "--extra-override",
         action="append",
         default=[],
         help="Additional Hydra override passed through to scVI_src/train/__main__.py.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    paths = args.pert_embedding_path or [str(path) for path in DEFAULT_EMBEDDING_PATHS]
+    if not paths:
+        parser.error("Provide --pert-embedding-path (repeat for supplemental embeddings), or set SCVI_PERT_EMBEDDING_PATHS. Reference runs require pretrained embeddings.")
+    args.pert_embedding_path = [str(Path(path).expanduser().resolve()) for path in paths]
+    for path in args.pert_embedding_path:
+        if not Path(path).is_file():
+            parser.error(f"Embedding file not found: {path}")
+    if any(override.lstrip("+").startswith("model.kwargs.pert_embedding_paths=") for override in args.extra_override):
+        parser.error("Set embeddings with --pert-embedding-path, not --extra-override.")
+    return args
 
 
 def main() -> None:
@@ -85,18 +95,18 @@ def main() -> None:
     run_name = args.run_name or f"{args.cell_line}_{args.mode}"
     dataset_name = args.dataset_name or f"{args.cell_line}_raw"
     cell_type_name = args.cell_type_name or args.cell_line
-    train_groups = args.train_split_groups or default_train_split_groups(args.mode)
-    test_groups = args.test_split_groups or default_train_prediction_groups(args.mode)
+    train_groups = args.train_split_groups if args.train_split_groups is not None else default_train_split_groups(args.mode)
+    test_groups = args.test_split_groups if args.test_split_groups is not None else default_train_prediction_groups(args.mode)
     calib_groups = args.calib_split_groups
     if calib_groups is None:
         calib_groups = default_calib_groups(args.mode)
     use_split_gene_space = args.use_split_gene_space or "false"
 
     overrides = [
-        f"output_dir={output_dir}",
-        f"name={run_name}",
-        f"data.kwargs.dataset_dir={args.dataset_dir}",
-        f"data.kwargs.split_csv_path={args.split_csv}",
+        f"output_dir={hydra_string(output_dir)}",
+        f"name={hydra_string(run_name)}",
+        f"data.kwargs.dataset_dir={hydra_string(args.dataset_dir)}",
+        f"data.kwargs.split_csv_path={hydra_string(args.split_csv)}",
         f"data.kwargs.split_column={args.split_column}",
         f"data.kwargs.train_split_groups={hydra_string(train_groups)}",
         f"data.kwargs.test_split_groups={hydra_string(test_groups)}",
@@ -109,13 +119,9 @@ def main() -> None:
     ]
 
     if args.dropped_test_perts_json:
-        overrides.append(f"data.kwargs.dropped_test_perts_json={args.dropped_test_perts_json}")
+        overrides.append(f"data.kwargs.dropped_test_perts_json={hydra_string(args.dropped_test_perts_json)}")
 
-    embedding_paths = args.pert_embedding_path
-    if embedding_paths is None and not args.no_pert_embeddings:
-        embedding_paths = [str(path) for path in DEFAULT_EMBEDDING_PATHS]
-    if embedding_paths:
-        overrides.append(f"model.kwargs.pert_embedding_paths={hydra_list(embedding_paths)}")
+    overrides.append(f"model.kwargs.pert_embedding_paths={hydra_list(args.pert_embedding_path)}")
 
     overrides.extend(args.extra_override)
 

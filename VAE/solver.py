@@ -225,10 +225,11 @@ class PerTrainer:
         return delta_dict, adata
     
     @torch.no_grad()
-    def predict_within_cell(self, adata_train, adata_test, similarity_df, target_col, control_name, embeddings, seed):
+    def predict_within_cell(self, adata_train, adata_test, similarity_df, target_col, control_name, embeddings, seed, prediction_controls=None):
         self.model.eval()
         np.random.seed(seed)
         ctrl_x = adata_train[adata_train.obs[target_col] == control_name, :]
+        prediction_ctrl_x = ctrl_x if prediction_controls is None else prediction_controls
         stim_x = adata_train[adata_train.obs[target_col] != control_name, :]
         e_dim = embeddings[next(iter(embeddings))].shape[0]
         all_perts = [
@@ -261,11 +262,11 @@ class PerTrainer:
         for pert in all_perts:
             # Downsampling
             pred_x_p = adata_test[adata_test.obs[target_col] == pert, :]
-            eq = min(ctrl_x.X.shape[0], pred_x_p.X.shape[0])
-            cd_ind = np.random.choice(range(ctrl_x.shape[0]), size=eq, replace=True)
+            eq = min(prediction_ctrl_x.X.shape[0], pred_x_p.X.shape[0])
+            cd_ind = np.random.choice(range(prediction_ctrl_x.shape[0]), size=eq, replace=True)
             pred_ind = np.random.choice(range(pred_x_p.shape[0]), size=eq, replace=True)
             pred_x_p = pred_x_p[pred_ind, :]
-            pred_x_ctrl = ctrl_x[cd_ind, :]
+            pred_x_ctrl = prediction_ctrl_x[cd_ind, :]
 
             # Predict based on the similar perturbation
             row = similarity_df[similarity_df["test_pert"] == pert]

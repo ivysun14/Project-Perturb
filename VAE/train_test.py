@@ -3,6 +3,7 @@ from solver import PerTrainer
 from vae import VAEArith
 import anndata
 import os, pickle
+from truth import write_log1p_truth
 
 
 def _replace_controls_for_export(adata, full_control_adata, target_col, control_name):
@@ -88,6 +89,11 @@ def reconstruct_cross_cell_line(
     suffix = f"_cross_{output_tag}" if output_tag else "_cross"
     out_path = f"{out_dir}/{cell_hold_out}{suffix}.h5ad"
     adata.write_h5ad(out_path)
+    truth_source = anndata.concat([adata_to_predict, adata_ctrl], join="inner", merge="same")
+    write_log1p_truth(
+        truth_source, adata, out_path.removesuffix(".h5ad") + "_true.h5ad",
+        already_log1p=True,
+    )
     # out_path = f"{out_dir}/{cell_hold_out}_delta.pkl"
     # with open(out_path, "wb") as f:
     #     pickle.dump(delta_dict, f)
@@ -131,6 +137,13 @@ def reconstruct_cross_cell_line_calib(
         sub = adata[adata.obs["cell_line"].astype(str) == pred_cell, :].copy()
         out_path = f"{out_dir}/{cell_hold_out}_{pred_cell}_calibration.h5ad"
         sub.write_h5ad(out_path)
+        real_cell = adata_calibration[adata_calibration.obs["cell_line"].astype(str) == pred_cell]
+        ctrl_cell = adata_ctrl[adata_ctrl.obs["cell_line"].astype(str) == pred_cell]
+        truth_source = anndata.concat([real_cell, ctrl_cell], join="inner", merge="same")
+        write_log1p_truth(
+            truth_source, sub, out_path.removesuffix(".h5ad") + "_true.h5ad",
+            already_log1p=True,
+        )
 
 def reconstruct_within_cell_line(
     adata_train,
@@ -159,19 +172,14 @@ def reconstruct_within_cell_line(
     network = VAEArith(x_dimension=adata_test.X.shape[1], z_dimension=z_dimension, emb_dimension=3072,
                        ez_dimension=z_dimension, restore=True, model_path=model_path)
     trainer = PerTrainer(network, model_path=model_path, log=log)
-    pred_adata, true_adata = trainer.predict_within_cell(adata_train, adata_test, similarity_df,
-                                        target_col="gene", control_name="non-targeting", embeddings=embeddings, seed=seed)
+    pred_adata, _ = trainer.predict_within_cell(adata_train, adata_test, similarity_df,
+                                        target_col="gene", control_name="non-targeting", embeddings=embeddings, seed=seed,
+                                        prediction_controls=full_control_adata)
     log.info(f"Finish Reconstructing for OOD perturbation!")
 
     if full_control_adata is not None:
         pred_adata = _replace_controls_for_export(
             pred_adata,
-            full_control_adata,
-            target_col="gene",
-            control_name="non-targeting",
-        )
-        true_adata = _replace_controls_for_export(
-            true_adata,
             full_control_adata,
             target_col="gene",
             control_name="non-targeting",
@@ -187,4 +195,9 @@ def reconstruct_within_cell_line(
     out_path_pred = f"{out_dir}/{cell_line}{suffix}.h5ad"
     out_path_true = f"{out_dir}/{cell_line}{suffix}_true.h5ad"
     pred_adata.write_h5ad(out_path_pred)
-    true_adata.write_h5ad(out_path_true)
+    truth_controls = full_control_adata
+    if truth_controls is None:
+        truth_controls = adata_train[adata_train.obs["gene"].astype(str) == "non-targeting"]
+    real_eval = adata_test[adata_test.obs["gene"].astype(str) != "non-targeting"]
+    truth_source = anndata.concat([real_eval, truth_controls], join="inner", merge="same")
+    write_log1p_truth(truth_source, pred_adata, out_path_true, already_log1p=True)

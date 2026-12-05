@@ -33,6 +33,16 @@ logger = logging.getLogger(__name__)
 torch.set_float32_matmul_precision("medium")
 
 
+def remove_empty_training_subsets(dm):
+    """cell_load may append empty observational subsets for val/test files."""
+    before = len(dm.train_datasets)
+    dm.train_datasets = [subset for subset in dm.train_datasets if len(subset) > 0]
+    logger.info("Removed %d empty training subsets; retained %d nonempty subsets.",
+                before - len(dm.train_datasets), len(dm.train_datasets))
+    if not dm.train_datasets:
+        raise ValueError("No nonempty training subsets remain after split setup.")
+
+
 def setup_run_file_logger(run_output_dir: str) -> str:
     """Create a per-run train.log file and attach it to the active loggers."""
     log_path = join(run_output_dir, "train.log")
@@ -211,6 +221,15 @@ def train(cfg: DictConfig) -> None:
     cfg = OmegaConf.to_container(cfg, resolve=True)
     print(cfg_yaml)
 
+    embedding_paths = cfg["model"]["kwargs"].get("pert_embedding_paths")
+    if not embedding_paths:
+        raise ValueError("Reference scVI training requires model.kwargs.pert_embedding_paths.")
+    if isinstance(embedding_paths, str):
+        embedding_paths = [embedding_paths]
+    for path in embedding_paths:
+        if not Path(path).is_file():
+            raise FileNotFoundError(f"Embedding file not found: {path}")
+
     # Setup output directory
     base_name = cfg["name"]
     cfg["name"] = base_name
@@ -289,6 +308,7 @@ def train(cfg: DictConfig) -> None:
     )
 
     dm.setup()
+    remove_empty_training_subsets(dm)
     log_dataset_summary(dataset_path, cfg["data"]["kwargs"], dm=dm)
 
     if cfg["model"]["name"].lower() == "scvi":
