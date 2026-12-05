@@ -1,23 +1,23 @@
 # Exploratory Data Analysis (EDA)
 
-Computes and plots ground-truth expression/DE distributions, gene/perturbation covariances, and real-vs.-predicted expression diagnostics. Input paths are centralized in `config.py`.
+Computes and plots reference expression/DE distributions, gene/perturbation covariances, and observed-vs.-predicted expression diagnostics. Input paths are centralized in `config.py`.
 
 ## Commands
 
 Run from `EDA/` (`--dataset`: `k562`, `rpe1`, `hepg2`, `jurkat`):
 
 ```bash
-# 1. Compute ground-truth summary statistics and covariance matrices
+# 1. Compute reference summary statistics and covariance matrices
 python compute_gene_stats.py --dataset k562
 python compute_de_profile_stats.py --dataset k562
 python compute_covariance.py --dataset k562 --n_top_genes 500
 
-# 2. Plot ground-truth distributions and covariance heatmaps
+# 2. Plot reference distributions and covariance heatmaps
 python plot_expression_distributions.py
 python plot_de_distributions.py
 python plot_covariance.py --dataset k562
 
-# 3. Compare model predictions against ground truth (--model: Scouter, TranScouter, STATE; --calibration: none, sparsity)
+# 3. Compare model predictions against reference profiles (--model: Scouter, TranScouter, STATE; --calibration: none, sparsity)
 python plot_model_prediction_eda.py --model Scouter --dataset k562 --calibration none
 python plot_model_prediction_eda.py --model TranScouter --dataset rpe1 --calibration sparsity
 ```

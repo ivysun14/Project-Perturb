@@ -1,6 +1,6 @@
 # K562 Disjoint-Control Experiment
 
-Within-cell-line Scouter sensitivity experiment on K562 (full-data `split1`) using disjoint control cells for model fitting (`train_pool`: 5,345 controls) and evaluation (`test`: 5,346 controls), specified in `${DATA_DIR}/split_control_metrics/controls.csv`. Ground-truth DE labels remain `${DATA_DIR}/csv/split1/DE_DOC_K562_splitted.csv`.
+Within-cell-line Scouter sensitivity experiment on K562 (full-data `split1`) using disjoint control cells for model fitting (`train_pool`: 5,345 controls) and evaluation (`test`: 5,346 controls), specified in `${DATA_DIR}/split_control_metrics/controls.csv`. Reference DE labels remain `${DATA_DIR}/csv/split1/DE_DOC_K562_splitted.csv`.
 
 ## Stages
 

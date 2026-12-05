@@ -1,137 +1,70 @@
-# Perturbation-transfer VAE Baseline
+# VAE (`VAE_scGen`)
 
-## Overview
+Conditional VAE perturbation prediction model adapted from [scGen](https://github.com/theislab/scgen). Given control cells and perturbation embeddings, the model learns latent perturbation effects and transfers them to unseen perturbations (within cell line) or a held-out cell line (cross cell line).
 
-This is a conditional VAE perturbation prediction baseline inspired by [scGen](https://github.com/theislab/scgen). Given control cells and perturbation embeddings, the model learns perturbation effects in latent space and transfers them to either a held-out cell line or held-out perturbations.
-
-For detailed script arguments, run:
-
-```bash
-python main.py --help
-```
+Run all commands from `VAE/` (pass `--help` to `main.py` for full CLI options).
 
 ## Prerequisites
 
-Data inputs:
-
-- One or more `.h5ad` files named `<CELL_LINE>_raw.h5ad` under `--dataset_dir` with expression matrix in `.X`.
-- Perturbation labels in `adata.obs["gene"]`; controls should be named `non-targeting`.
-- A split CSV with one row per perturbation. It must contain `pert` and a split column such as `split_calib`.
-- Perturbation embedding pickle files.
-
-Default paths:
-
-```bash
---dataset_dir data/h5ad_objects
---split_csv_path "data/csv/DE_DOC_{cell}_splitted.csv"
---embedding_path data/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.
---missing_embedding_path data/embedding/additional_genePT_embeddings.pkl
---output_root results
-```
-
-Python/package requirements:
-
-- Python 3.10+ is recommended.
-- Required packages include `torch`, `anndata`, `scanpy`, `numpy`, `pandas`, and `scipy`.
+- **Environment:** Python 3.10+ with `torch`, `anndata`, `scanpy`, `numpy`, `pandas`, and `scipy`.
+- **Inputs:** `<CELL_LINE>_raw.h5ad` under `--dataset_dir` (`adata.X` expression matrix; perturbation labels in `adata.obs["gene"]`, controls named `non-targeting`), a per-perturbation split CSV (`pert` + split column such as `split_calib`), and perturbation embedding `.pkl` files.
+- **Default paths:**
+  - `--dataset_dir data/h5ad_objects`
+  - `--split_csv_path "data/csv/DE_DOC_{cell}_splitted.csv"`
+  - `--embedding_path data/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.`
+  - `--missing_embedding_path data/embedding/additional_genePT_embeddings.pkl`
+  - `--output_root results`
 
 ## Train
 
-Cross-cell-line training:
-
 ```bash
+# Cross-cell-line
 python main.py --cell_line HepG2 --mode cross --stage train
-```
 
-Within-cell-line training:
-
-```bash
+# Within-cell-line
 python main.py --cell_line Jurkat --mode within --stage train \
-  --split_set_train train \
-  --split_set_test test
-```
+    --split_set_train train --split_set_test test
 
-PerturbQA-style runs use the same entry point with an alternate split CSV and split column:
-
-```bash
+# PerturbQA (cross-cell-line example)
 python main.py --cell_line RPE1 --mode cross --stage train \
-  --split_csv_path "data/perturbqa_datasets/{cell_lower}-de.csv" \
-  --split_column split \
-  --split_set_test test \
-  --split_set_calibration "" \
-  --use_split_gene_space true \
-  --dropped_test_perts_json /path/to/dropped_test_perts_QA.json
-```
+    --split_csv_path "data/perturbqa_datasets/{cell_lower}-de.csv" \
+    --split_column split --split_set_test test --split_set_calibration "" \
+    --use_split_gene_space true --dropped_test_perts_json /path/to/dropped_test_perts_QA.json
 
-Use explicit paths when the data is not under the default folders:
-
-```bash
+# Custom data paths
 python main.py --cell_line HepG2 --mode cross --stage train \
-  --dataset_dir /path/to/h5ad_objects \
-  --split_csv_path "/path/to/csv/DE_DOC_{cell}_splitted.csv" \
-  --embedding_path /path/to/embedding/GenePT_gene_protein_embedding_model_3_text.pickle. \
-  --missing_embedding_path /path/to/embedding/additional_genePT_embeddings.pkl \
-  --output_root /path/to/results
+    --dataset_dir /path/to/h5ad_objects \
+    --split_csv_path "/path/to/csv/DE_DOC_{cell}_splitted.csv" \
+    --embedding_path /path/to/embedding/GenePT_gene_protein_embedding_model_3_text.pickle. \
+    --missing_embedding_path /path/to/embedding/additional_genePT_embeddings.pkl \
+    --output_root /path/to/results
 ```
 
-## Test
+## Predict (Test & Calibration)
 
-Cross-cell-line test prediction on the held-out cell line:
+If training used custom paths, pass the same path arguments during prediction.
 
 ```bash
+# Test prediction — cross-cell-line & within-cell-line
 python main.py --cell_line HepG2 --mode cross --stage test
-```
-
-Within-cell-line test prediction:
-
-```bash
 python main.py --cell_line Jurkat --mode within --stage test \
-  --split_set_train train \
-  --split_set_test test
-```
+    --split_set_train train --split_set_test test
 
-PerturbQA-style prediction is also a split override:
-
-```bash
+# Test prediction — PerturbQA
 python main.py --cell_line RPE1 --mode cross --stage test \
-  --split_csv_path "data/perturbqa_datasets/{cell_lower}-de.csv" \
-  --split_column split \
-  --split_set_test test \
-  --use_split_gene_space true
-```
+    --split_csv_path "data/perturbqa_datasets/{cell_lower}-de.csv" \
+    --split_column split --split_set_test test --use_split_gene_space true
 
-If training used custom paths, pass the same path arguments again for testing.
-
-## Prediction on Calibration Set
-
-This run exports predictions on perturbations in the calibration set for the follow-up post-calibration step.
-
-Cross-cell-line prediction on calibration set:
-
-```bash
+# Calibration-set prediction (for follow-up post-calibration)
 python main.py --cell_line HepG2 --mode cross --stage calibration
-```
-
-Within-cell-line prediction on calibration set uses `--stage test` with `--split_set_test calibration`:
-
-```bash
 python main.py --cell_line Jurkat --mode within --stage test \
-  --split_set_train train \
-  --split_set_test calibration
+    --split_set_train train --split_set_test calibration
 ```
 
-## Output
+## Outputs
 
-Each run writes to:
+Each run writes to `<output_root>/<CELL_LINE>_<mode>/`:
 
-```text
-<output_root>/<CELL_LINE>_<mode>/
-```
-
-Main outputs:
-
-```text
-models/best_model.pt
-prediction/<CELL_LINE>_cross_test.h5ad
-prediction/<CELL_LINE>_within_test.h5ad
-prediction/<CELL_LINE>_within_test_true.h5ad
-```
+- `models/best_model.pt`
+- `prediction/<CELL_LINE>_cross_test.h5ad`
+- `prediction/<CELL_LINE>_within_test.h5ad` and `prediction/<CELL_LINE>_within_test_true.h5ad`

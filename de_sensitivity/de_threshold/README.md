@@ -1,6 +1,6 @@
 # DE Threshold Sensitivity Analysis
 
-Evaluates whether benchmark model rankings depend on the significance and fold-change cutoffs used to call ground-truth and predicted DE labels on full-data `split1`.
+Evaluates whether benchmark model rankings depend on the significance and fold-change cutoffs used to call reference and predicted DE labels on full-data `split1`.
 
 ## DE Definitions
 
