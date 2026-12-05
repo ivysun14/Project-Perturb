@@ -1,0 +1,5 @@
+# arc_state 0.10.2 references wandb/default in its config.yaml but does not ship it; these are the
+# values the manuscript STATE runs used (STATE/archive_fewshot/results/*/config.yaml)
+project: state
+entity: null
+local_wandb_dir: ./wandb
