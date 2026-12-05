@@ -1,22 +1,34 @@
-We train [Scouter](https://www.nature.com/articles/s43588-025-00912-8) using the official codebase which can be found in this [repo](https://github.com/PancakeZoy/scouter).
+# Scouter
 
-## Complete Workflow (K562 example)
+We train [Scouter](https://www.nature.com/articles/s43588-025-00912-8) using the official codebase in [PancakeZoy/scouter](https://github.com/PancakeZoy/scouter).
 
-All scripts are run from the project root and take a dataset index (0=k562, 1=rpe1, 2=hepg2, 3=jurkat).
+All commands are run from the repository root. Dataset indices are `0=k562`, `1=rpe1`, `2=hepg2`, `3=jurkat`.
+
+## Full-data workflow (within-cell-line)
+
+Every step accepts `--split split1` (default) or `--split split2` and optional `--data_dir /path/to/project_perturb_data`. Use the same split across all steps.
 
 ```bash
-# Step 1: Train Scouter on K562
-# Argument is dataset index: 0=k562, 1=rpe1, 2=hepg2, 3=jurkat
-# Outputs predicted expression h5ads and model checkpoint to Scouter/prediction/k562/
-python -u Scouter/scouter_train_full.py 0
+# Step 1: Train Scouter on K562 (writes checkpoint and predictions to Scouter/result_split1/prediction/k562/)
+python -u Scouter/step01_scouter_train_full.py 0 --split split1
 
-# Step 2: Compute DE labels from predicted expression
-# Runs Wilcoxon DE on predicted h5ads; outputs discretized labels to Scouter/de_label/k562/
-# Argument is (dataset, split) pair index: 6=(k562,test), 7=(k562,calib)
-python -u Scouter/scouter_eval_full.py 6
-python -u Scouter/scouter_eval_full.py 7
+# Step 2: Call Wilcoxon DE on predicted expression (writes to Scouter/result_split1/de_label/k562/)
+# Pair indices: 0,1=(hepg2 test/calib), 2,3=(jurkat), 4,5=(rpe1), 6,7=(k562)
+python -u Scouter/step02_scouter_eval_full.py 6 --split split1
+python -u Scouter/step02_scouter_eval_full.py 7 --split split1
 
-# Step 3: Compute all metrics
-# Combines calib and test splits; outputs classification + continuous metrics to Scouter/metrics/
-python -u Scouter/scouter_metric_full.py --task_id 0
+# Step 3: Compute classification, DE-overlap, expression, and curve metrics (writes to Scouter/result_split1/metrics/)
+python -u Scouter/step03_scouter_metric_full.py --task_id 0 --split split1
 ```
+
+## PerturbQA workflow (within-cell-line)
+
+```bash
+python -u Scouter/perturbqa_expr/scouter_train_perturbQA.py 0
+python -u Scouter/perturbqa_expr/scouter_eval_perturbQA.py 0
+python -u Scouter/perturbqa_expr/scouter_metric_perturbQA.py --task_id 0
+```
+
+## Disjoint-control sensitivity experiment
+
+See [`split_control/README.md`](split_control/README.md) for the K562 disjoint train/test control-cell experiment.

@@ -1,64 +1,61 @@
+"""PerturbQA cross-cell-line metrics on the held-out test pairs, after gene and perturbation filtering."""
 import os
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repository root, resolved from this file's location
 import sys
+import json
 import argparse
 os.chdir(_REPO)
-_root = os.path.abspath('.')
-sys.path.insert(0, _root)
-sys.path.insert(0, os.path.join(_root, 'majority_vote'))
+sys.path.insert(0, _REPO)
 import pandas as pd
 import scanpy as sc
 from metrics.perturb_metrics import compute_all_metrics_from_dfs
+from metrics.curve_metrics import curve_metrics, scores_from_de_stats, plot_curves
+from TranScouter.workflow import DATASETS, CSV_NAME, DATA_DIR, filter_evaluation
 
-ds_list = ['k562', 'rpe1', 'hepg2', 'jurkat']
-QA_DIR  = '/projects/ychen756/project_perturb_data/perturbqa_datasets'
-ds_csv  = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
-}
+QA_DIR = DATA_DIR / 'perturbqa_datasets'
+QA_METRICS = DATA_DIR / 'perturbqa_metrics'
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--task_id', type=int, required=True, choices=range(len(ds_list)))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--task_id', type=int, required=True, choices=range(len(DATASETS)))
 args = parser.parse_args()
-pred_ds = ds_list[args.task_id]
+pred_ds = DATASETS[args.task_id]
 print(f'\nProcessing {pred_ds} ..........................')
 
-# exact (pert, gene) pairs from PerturbQA test split of held-out cell line
-qa_de     = pd.read_csv(f'{QA_DIR}/{pred_ds}-de.csv')
-qa_test   = qa_de[qa_de['split'] == 'test'].copy()
-test_pert  = set(qa_test['pert'].unique())
-test_genes = set(qa_test['gene'].unique())
-qa_test['_key'] = qa_test['pert'] + '|||' + qa_test['gene']
-test_key_set = set(qa_test['_key'])
-print(f"Test perts: {len(test_pert)}, Test genes: {len(test_genes)}, Exact test pairs: {len(test_key_set)}")
+genes = set(pd.read_csv(QA_METRICS / 'common_gene_universe_QA.csv')['gene_name'])
+with open(QA_METRICS / 'dropped_test_perts_QA.json') as f:
+    dropped = json.load(f)[pred_ds]
 
-# ground truth DE labels from DE_DOC CSV, restricted to exact PerturbQA test (pert, gene) pairs
-full_de    = pd.read_csv(ds_csv[pred_ds])
-full_de['_key'] = full_de['pert'] + '|||' + full_de['gene']
-real_de_df = full_de[full_de['_key'].isin(test_key_set)].drop(columns='_key').copy()
-print(f"Ground truth rows: {len(real_de_df)}")
+# evaluation pairs: PerturbQA test pairs of the held-out line in the common genes, minus dropped perts
+qa_test = pd.read_csv(QA_DIR / f'{pred_ds}-de.csv', usecols=['pert', 'gene', 'split'])
+qa_test = qa_test[(qa_test['split'] == 'test') & qa_test['gene'].isin(genes) & ~qa_test['pert'].isin(dropped)]
+pairs = qa_test[['pert', 'gene']].drop_duplicates()
+print(f'{len(dropped)} dropped perts; evaluation pairs: {len(pairs)} '
+      f'({pairs.pert.nunique()} perts, {pairs.gene.nunique()} genes)')
 
-pred_dir   = f'TranScouter/perturbqa_expr/prediction/{pred_ds}'
-de_dir     = f'TranScouter/perturbqa_expr/de_label/{pred_ds}'
-pred_de_df = pd.read_csv(f'{de_dir}/{pred_ds}-test.csv')
-pred_ad    = sc.read_h5ad(f'{pred_dir}/{pred_ds}_test_pred.h5ad')
-real_ad    = sc.read_h5ad(f'{pred_dir}/{pred_ds}_test_real.h5ad')
+# true labels come from the full DE_DOC file; both DE tables are limited to the evaluation pairs
+truth = pd.read_csv(DATA_DIR / 'csv' / 'split1' / f'DE_DOC_{CSV_NAME[pred_ds]}_splitted.csv')
+real_de = truth.merge(pairs, on=['pert', 'gene'])
+pred_de = pd.read_csv(f'TranScouter/perturbqa_expr/de_label/{pred_ds}/{pred_ds}-test.csv').merge(pairs, on=['pert', 'gene'])
+pred_dir = f'TranScouter/perturbqa_expr/prediction/{pred_ds}'
+pred_ad = sc.read_h5ad(f'{pred_dir}/{pred_ds}_test_pred.h5ad')
+real_ad = sc.read_h5ad(f'{pred_dir}/{pred_ds}_test_real.h5ad')
+# expression metrics use the common PerturbQA genes for the kept perts (controls stay)
+pred_de, real_de, pred_ad, real_ad = filter_evaluation(pred_de, real_de, pred_ad, real_ad, genes, dropped)
+print(f'pred_de: {len(pred_de)} pairs, real_de: {len(real_de)} pairs, '
+      f'pred_ad: {pred_ad.shape}, real_ad: {real_ad.shape}')
 
-print(f'pred_ad: {pred_ad.shape}, real_ad: {real_ad.shape}')
-print(f'pred_de_df: {len(pred_de_df)} rows, real_de_df: {len(real_de_df)} rows')
+metrics = compute_all_metrics_from_dfs(pred_de, real_de, pred_ad, real_ad)
+aligned = real_de[['pert', 'gene', 'label']].merge(
+    pred_de[['pert', 'gene', 'log2FC', 'p_value']], on=['pert', 'gene'], validate='one_to_one')
+extra, curves = curve_metrics(aligned.label.to_numpy(), scores_from_de_stats(aligned.log2FC.to_numpy(), aligned.p_value.to_numpy()))
+metrics.update(extra)
 
-metrics = compute_all_metrics_from_dfs(
-    pred_de_df=pred_de_df,
-    real_de_df=real_de_df,
-    pred_ad=pred_ad,
-    real_ad=real_ad,
-)
-
-os.makedirs('TranScouter/perturbqa_expr/metrics', exist_ok=True)
-results_df = pd.DataFrame([{'pred_ds': pred_ds, **metrics}])
-out_path   = f'TranScouter/perturbqa_expr/metrics/transcouter_metric_{pred_ds}.csv'
+metrics_dir = 'TranScouter/perturbqa_expr/metrics'
+os.makedirs(metrics_dir, exist_ok=True)
+plot_curves(extra, curves, f'TranScouter, {CSV_NAME[pred_ds]} cross cell line (PerturbQA)',
+            f'{metrics_dir}/{pred_ds}_curves')
+results_df = pd.DataFrame([{'pred_ds': pred_ds, 'n_pairs': len(aligned), **metrics}])
+out_path = f'{metrics_dir}/transcouter_metric_{pred_ds}.csv'
 results_df.to_csv(out_path, index=False)
 print(f'\nSaved to {out_path}')
 print(results_df.to_string())

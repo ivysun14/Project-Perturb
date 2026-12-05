@@ -20,10 +20,10 @@ ds_filename = {
     'jurkat': '/projects/ychen756/project_perturb_data/h5ad_objects/Jurkat_raw.h5ad',
 }
 ds_csv = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
+    'k562':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_K562_splitted.csv',
+    'rpe1':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_RPE1_splitted.csv',
+    'hepg2':  '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_HepG2_splitted.csv',
+    'jurkat': '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_Jurkat_splitted.csv',
 }
 
 parser = argparse.ArgumentParser()
@@ -31,7 +31,7 @@ parser.add_argument('--pred_ds', type=str, default=None, choices=ds_list,
                     help='Held-out cell line. If omitted, runs all 4.')
 args = parser.parse_args()
 
-out_dir = 'TranScouter/training_data'
+out_dir = 'TranScouter/result_split1/training_data'
 os.makedirs(out_dir, exist_ok=True)
 
 
@@ -77,8 +77,9 @@ for pred_ds in pred_ds_list:
         print(f"  {td}: {len(td_perts)} perts, {sub_ad.n_obs} cells")
         sub_ads.append(sub_ad)
 
-    # free the full raw h5ads; sub_ads retain the needed slices
-    del raw_ad_dict
+    # Free raw inputs once the last requested source combination has been sliced.
+    if pred_ds == pred_ds_list[-1]:
+        del raw_ad_dict
     combined_ad = sc.concat(sub_ads, axis=0, join='inner')
     combined_ad.obs_names_make_unique()
     combined_ad.obs = combined_ad.obs[['gene', 'gene_id', 'cell_line']].copy()

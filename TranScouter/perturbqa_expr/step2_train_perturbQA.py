@@ -28,7 +28,7 @@ ds_filename = {
     'jurkat': '/projects/ychen756/project_perturb_data/h5ad_objects/Jurkat_raw.h5ad',
 }
 QA_DIR      = '/projects/ychen756/project_perturb_data/perturbqa_datasets'
-GENE_UNIVERSE = '/projects/ychen756/project_perturb_data/common_gene_universe_QA.csv'
+GENE_UNIVERSE = '/projects/ychen756/project_perturb_data/perturbqa_metrics/common_gene_universe_QA.csv'
 
 os.chdir(_REPO)
 parser = argparse.ArgumentParser()

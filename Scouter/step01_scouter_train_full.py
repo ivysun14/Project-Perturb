@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repository root, resolved from this file's location
 import sys
 import pandas as pd
@@ -13,29 +14,27 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, _REPO)
 from preprocessing.data_utility import resolve_repeats
-from ModifiedScouter_TranScouter.scouter import Scouter, ScouterData
+from ModifiedScouter_TranScouter.scouter import Scouter
+from Scouter.workflow import (CSV_NAMES, output_dir, read_partitions,
+                              prepare_splits, write_split_report)
+from metrics.curve_metrics import STYLE
 
 
 ds_list = ['k562', 'rpe1', 'hepg2', 'jurkat']
-ds_filename = {
-    'k562':   '/projects/ychen756/project_perturb_data/h5ad_objects/K562_raw.h5ad',
-    'rpe1':   '/projects/ychen756/project_perturb_data/h5ad_objects/RPE1_raw.h5ad',
-    'hepg2':  '/projects/ychen756/project_perturb_data/h5ad_objects/HepG2_raw.h5ad',
-    'jurkat': '/projects/ychen756/project_perturb_data/h5ad_objects/Jurkat_raw.h5ad',
-}
-ds_csv = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
-}
 
 os.chdir(_REPO)
 parser = argparse.ArgumentParser()
 parser.add_argument("i", type=int, choices=range(len(ds_list)))
 parser.add_argument("--test_run", action="store_true",
                     help="Subset to small perturbation sets (10 train / 5 calib / 5 test) and cap epochs to 3 for sanity check.")
+parser.add_argument("--split", choices=['split1', 'split2'], default="split1")
+parser.add_argument('--data_dir', default='/projects/ychen756/project_perturb_data')
+parser.add_argument('--output_root', help='Parent folder for result_split1/result_split2')
+parser.add_argument('--result_dir', help='Exact result directory (overrides --output_root)')
+parser.add_argument('--control_split_csv', help='Optional disjoint train_pool/test control assignments')
 args = parser.parse_args()
+ds_filename = {d: f'{args.data_dir}/h5ad_objects/{n}_raw.h5ad' for d, n in CSV_NAMES.items()}
+root = Path(args.result_dir) if args.result_dir else output_dir(args.split, args.test_run, args.output_root)
 
 
 def scread_uniq_genes(ds):
@@ -53,17 +52,9 @@ ds = ds_list[args.i]
 print(f"Processing {ds}..........................")
 
 # separate train, calibration, and test perturbations
-full_de = pd.read_csv(ds_csv[ds])
-test_pert  = full_de[full_de["split_calib"] == "test"].pert.unique().tolist()
-calib_pert = full_de[full_de["split_calib"] == "calibration"].pert.unique().tolist()
-train_pert = full_de[full_de["split_calib"] == "train"].pert.unique().tolist()
-
-# subset perturbations if this is a test run
-if args.test_run:
-    print("TEST RUN: subsetting to 10 train / 5 calib / 5 test perturbations.")
-    train_pert = train_pert[:10]
-    calib_pert = calib_pert[:5]
-    test_pert  = test_pert[:5]
+partitions = read_partitions(f'{args.data_dir}/csv/{args.split}/DE_DOC_{CSV_NAMES[ds]}_splitted.csv',
+                             args.test_run)
+test_pert, calib_pert, train_pert = [partitions[name] for name in ['test', 'calibration', 'train']]
 
 all_perts  = test_pert + calib_pert + train_pert + ["ctrl"]
 
@@ -80,8 +71,8 @@ sc.pp.normalize_total(raw_ad, target_sum=1e4, key_added="size_factors")
 sc.pp.log1p(raw_ad)
 
 # each row is an embedding, ctrl get 0-embedding
-embd_path_1 = '/projects/ychen756/project_perturb_data/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.'
-embd_path_2 = '/projects/ychen756/project_perturb_data/embedding/additional_genePT_embeddings.pkl'
+embd_path_1 = f'{args.data_dir}/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.'
+embd_path_2 = f'{args.data_dir}/embedding/additional_genePT_embeddings.pkl'
 with open(embd_path_1, 'rb') as f:
     embd_1 = pd.DataFrame(pickle.load(f)).T
 with open(embd_path_2, 'rb') as f:
@@ -89,33 +80,24 @@ with open(embd_path_2, 'rb') as f:
 ctrl_row = pd.DataFrame([np.zeros(embd_1.shape[1])], columns=embd_1.columns, index=['ctrl'])
 embd = pd.concat([ctrl_row, embd_1, embd_2], axis=0)
 
-filtered_ad = raw_ad[raw_ad.obs.gene.isin(all_perts)].copy() if args.test_run else raw_ad
-
-# gene_ranks calls rank_genes_groups which requires >=2 cells per group
-# singleton_perts = filtered_ad.obs.gene.value_counts()
-# singleton_perts = singleton_perts[singleton_perts < 2].index.tolist()
-# if singleton_perts:
-#     print(f"Dropping {len(singleton_perts)} perturbations with <2 cells: {singleton_perts}")
-#     filtered_ad = filtered_ad[~filtered_ad.obs.gene.isin(singleton_perts)].copy()
+filtered_ad = raw_ad[raw_ad.obs.gene.isin(all_perts)]
 
 # cell counts from original data before any Scouter splitting
 raw_cell_counts = filtered_ad.obs.gene.value_counts()
 
-# run into key error no column "condition", manually setup this key
-# filtered_ad.obs['condition'] = filtered_ad.obs['gene']
-scouterdata = ScouterData(adata=filtered_ad,
-                          embd=embd,
-                          key_label='gene',
-                          key_var_genename='gene_name')
-scouterdata.setup_ad('embd_index')
+if args.control_split_csv:
+    from Scouter.split_control.workflow import prepare_control_splits, use_evaluation_controls, write_config
+    scouterdata, actual_splits, heldout_controls, assignments = prepare_control_splits(
+        filtered_ad, embd, partitions, args.control_split_csv)
+else:
+    scouterdata, actual_splits = prepare_splits(filtered_ad, embd, partitions)
 
-# add these two lines to bypass error (following Scouter tutorial on Github)
-# scouterdata.gene_ranks()
-# scouterdata.get_dropout_non_zero_genes()
-
-# hold out both test and calib perts from training
-held_out = test_pert + calib_pert
-scouterdata.split_Train_Val_Test(seed=1, val_ratio=0.2, test_conds=held_out)
+results_dir = root / 'prediction' / ds
+results_dir.mkdir(parents=True, exist_ok=True)
+write_split_report(results_dir / 'split_membership.json', ds, args.split, partitions, actual_splits)
+ckpt_path = results_dir / f'{ds}_scouter_checkpoint.pt'
+if args.control_split_csv:
+    write_config(root, args, ds, assignments, torch.initial_seed())
 
 # training
 scouter_model = Scouter(scouterdata)
@@ -128,10 +110,6 @@ if args.test_run:
 else:
     scouter_model.train()
 
-results_dir = f'Scouter/prediction/{ds}'
-os.makedirs(results_dir, exist_ok=True)
-
-# save model checkpoint
 checkpoint = {
     'model_state_dict': scouter_model.network.state_dict(),
     'n_genes': scouter_model.n_genes,
@@ -139,13 +117,13 @@ checkpoint = {
     'best_val_loss': scouter_model.best_val_loss,
     'ds': ds,
 }
-ckpt_path = f'{results_dir}/{ds}_scouter_checkpoint.pt'
 torch.save(checkpoint, ckpt_path)
 print(f"Model checkpoint saved to {ckpt_path}")
 
 # plot train / val loss curve
+plt.rcParams.update(STYLE)
 history = scouter_model.loss_history
-fig, ax = plt.subplots(figsize=(7, 4))
+fig, ax = plt.subplots(figsize=(10, 7))
 ax.plot(history['train_loss'], label='Train')
 if history['val_loss']:
     ax.plot(history['val_loss'], label='Val')
@@ -155,10 +133,17 @@ suffix = '_testrun' if args.test_run else ''
 ax.set_title(f'{ds} Scouter loss curve{suffix}')
 ax.legend()
 fig.tight_layout()
-curve_path = f'{results_dir}/{ds}_loss_curve{suffix}.png'
-fig.savefig(curve_path, dpi=150)
+fig.canvas.draw()
+for label in ax.get_xticklabels() + ax.get_yticklabels():
+    label.set_fontweight('bold')
+curve_path = f'{results_dir}/{ds}_loss_curve{suffix}'
+fig.savefig(curve_path + '.pdf', dpi=400)
+fig.savefig(curve_path + '.png', dpi=150)
 plt.close(fig)
 print(f"Loss curve saved to {curve_path}")
+
+if args.control_split_csv:
+    use_evaluation_controls(scouterdata, scouter_model, heldout_controls)
 
 def predict_and_save(pert_list, split_name, ctrl_array, ctrl_labels):
     # make prediction for every perturbation in pert_list

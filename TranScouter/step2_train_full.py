@@ -19,6 +19,7 @@ sys.path.insert(0, _REPO)
 sys.path.insert(0, os.path.join(_REPO, 'ModifiedScouter_TranScouter/TranScouter'))
 from preprocessing.data_utility import resolve_repeats
 from transcouter import TranScouter, ScouterData
+from TranScouter.workflow import output_dir, evaluation_perts, save_combined
 
 ds_list = ['k562', 'rpe1', 'hepg2', 'jurkat']
 ds_filename = {
@@ -28,20 +29,31 @@ ds_filename = {
     'jurkat': '/projects/ychen756/project_perturb_data/h5ad_objects/Jurkat_raw.h5ad',
 }
 ds_csv = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
+    'k562':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_K562_splitted.csv',
+    'rpe1':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_RPE1_splitted.csv',
+    'hepg2':  '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_HepG2_splitted.csv',
+    'jurkat': '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_Jurkat_splitted.csv',
 }
 
 os.chdir(_REPO)
 parser = argparse.ArgumentParser()
 parser.add_argument('--pred_ds', type=str, required=True, choices=ds_list,
                     help='Held-out cell line for cross-condition prediction.')
+parser.add_argument('--split', choices=['split1', 'split2'], default='split1',
+                    help='Held-out evaluation split; split2 requires --checkpoint.')
+parser.add_argument('--checkpoint', help='Restore this trusted checkpoint and skip training.')
+parser.add_argument('--data_dir', default='/projects/ychen756/project_perturb_data')
+parser.add_argument('--output_root', help='Parent directory of result_split1/result_split2')
 parser.add_argument('--test_run', action='store_true',
                     help='Subset to small pert sets (5 train-val / 3 calib per training cell line, '
                          '5 test for held-out) and cap epochs to 3 for a quick sanity check.')
 args = parser.parse_args()
+if args.split == 'split2' and not args.checkpoint:
+    parser.error('split2 is evaluation only; use predict_from_checkpoint.py')
+ds_filename = {ds: path.replace('/projects/ychen756/project_perturb_data', args.data_dir)
+               for ds, path in ds_filename.items()}
+ds_csv = {ds: path.replace('/projects/ychen756/project_perturb_data', args.data_dir)
+          for ds, path in ds_csv.items()}
 
 pred_ds  = args.pred_ds
 train_ds = [ds for ds in ds_list if ds != pred_ds]
@@ -121,12 +133,13 @@ def predict_and_save(pert_list, ctrl_arr, cell_line, raw_counts, real_source, sp
 
 ###################### Load Data ##########################
 set_seeds()
-combined_ad  = sc.read_h5ad(f'TranScouter/training_data/combined_for_{pred_ds}.h5ad')
+combined_ad = sc.read_h5ad(output_dir('split1', output_root=args.output_root) /
+                         'training_data' / f'combined_for_{pred_ds}.h5ad')
 common_genes = combined_ad.var_names.tolist()
 print(f"Combined AnnData loaded: {combined_ad.shape}")
 
-embd_path_1 = '/projects/ychen756/project_perturb_data/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.'
-embd_path_2 = '/projects/ychen756/project_perturb_data/embedding/additional_genePT_embeddings.pkl'
+embd_path_1 = f'{args.data_dir}/embedding/GenePT_gene_protein_embedding_model_3_text.pickle.'
+embd_path_2 = f'{args.data_dir}/embedding/additional_genePT_embeddings.pkl'
 with open(embd_path_1, 'rb') as f:
     embd_1 = pd.DataFrame(pickle.load(f)).T
 with open(embd_path_2, 'rb') as f:
@@ -206,47 +219,56 @@ scouter_model.model_init(
 print(scouter_model.network)
 print(f"Total parameters: {sum(p.numel() for p in scouter_model.network.parameters()):,}")
 
-scouter_model.train(
-    batch_size=512,
-    w_norm=0.0,
-    w_direction=0.25,
-    w_kld=0.0,
-    lr=0.0001,
-    n_epochs=3 if args.test_run else 50,
-    if_nonzero=False,
-)
+if args.checkpoint:
+    checkpoint = torch.load(args.checkpoint, map_location='cpu', weights_only=False)
+    if checkpoint['pred_ds'] != pred_ds or checkpoint['n_genes'] != scouter_model.n_genes:
+        raise ValueError('Checkpoint does not match the held-out dataset or gene count')
+    scouter_model.network.load_state_dict(checkpoint['model_state_dict'])
+    scouter_model.network.eval()
+    print(f'Loaded checkpoint without training: {args.checkpoint}')
+else:
+    scouter_model.train(
+        batch_size=512,
+        w_norm=0.0,
+        w_direction=0.25,
+        w_kld=0.0,
+        lr=0.0001,
+        n_epochs=3 if args.test_run else 50,
+        if_nonzero=False,
+    )
 
 
 ###################### Save Checkpoint and Loss Curve ##########################
-results_dir = f'TranScouter/prediction/{pred_ds}'
+results_dir = output_dir(args.split, args.test_run, args.output_root) / 'prediction' / pred_ds
 os.makedirs(results_dir, exist_ok=True)
 
-torch.save({
-    'model_state_dict': scouter_model.network.state_dict(),
-    'n_genes':          scouter_model.n_genes,
-    'loss_history':     scouter_model.loss_history,
-    'best_val_loss':    scouter_model.best_val_loss,
-    'pred_ds':          pred_ds,
-}, f'{results_dir}/{pred_ds}_transcouter_checkpoint.pt')
-print(f"Checkpoint saved to {results_dir}/{pred_ds}_transcouter_checkpoint.pt")
+if not args.checkpoint:
+    torch.save({
+        'model_state_dict': scouter_model.network.state_dict(),
+        'n_genes':          scouter_model.n_genes,
+        'loss_history':     scouter_model.loss_history,
+        'best_val_loss':    scouter_model.best_val_loss,
+        'pred_ds':          pred_ds,
+    }, f'{results_dir}/{pred_ds}_transcouter_checkpoint.pt')
+    print(f"Checkpoint saved to {results_dir}/{pred_ds}_transcouter_checkpoint.pt")
 
-history = scouter_model.loss_history
-fig, ax = plt.subplots(figsize=(7, 4))
-ax.plot(history['train_loss'], label='Train')
-if history['val_loss']:
-    ax.plot(history['val_loss'], label='Val')
-ax.set_xlabel('Epoch'); ax.set_ylabel('Loss')
-suffix = '_testrun' if args.test_run else ''
-ax.set_title(f'{pred_ds} TranScouter loss curve{suffix}')
-ax.legend(); fig.tight_layout()
-fig.savefig(f'{results_dir}/{pred_ds}_loss_curve{suffix}.png', dpi=150)
-plt.close(fig)
+    history = scouter_model.loss_history
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.plot(history['train_loss'], label='Train')
+    if history['val_loss']:
+        ax.plot(history['val_loss'], label='Val')
+    ax.set_xlabel('Epoch'); ax.set_ylabel('Loss')
+    suffix = '_testrun' if args.test_run else ''
+    ax.set_title(f'{pred_ds} TranScouter loss curve{suffix}')
+    ax.legend(); fig.tight_layout()
+    fig.savefig(f'{results_dir}/{pred_ds}_loss_curve{suffix}.png', dpi=150)
+    plt.close(fig)
 
 
 ###################### Prediction ##########################
 # Task 2: calib perts of 3 training cell lines (used for conformal calibration later)
 print("\nTask 2: calib perts of training cell lines")
-for td in train_ds:
+for td in ([] if args.checkpoint else train_ds):
     ctrl_arr_td = to_array(scouter_model.ctrl_adata[scouter_model.ctrl_adata.obs['cell_line'] == td].X)
     if len(ctrl_arr_td) == 0:
         print(f"  WARNING: no ctrl cells found for {td}, skipping.")
@@ -277,6 +299,11 @@ if len(ctrl_arr_pred) == 0:
     raise ValueError(f"No ctrl cells found in {pred_ds}.")
 
 # filter to perts reachable through the embedding (slim=False keeps all original embedding genes)
+eval_csv = ds_csv[pred_ds].replace('/split1/', f'/{args.split}/')
+eval_perts = evaluation_perts(pd.read_csv(eval_csv, usecols=['pert', 'split_calib']))
+if args.test_run:
+    eval_perts = {s: perts[:5] for s, perts in eval_perts.items()}
+test_pert = eval_perts['test']
 test_pert_available = [p for p in test_pert if p in scouter_model.embd_idx_dict]
 if len(test_pert_available) < len(test_pert):
     dropped = set(test_pert) - set(test_pert_available)
@@ -290,3 +317,15 @@ predict_and_save(
     real_source = pred_ds_raw,
     split_name  = 'test',
 )
+
+# Keep the original source-calibration and held-out test prediction order above.
+calib_pert_available = [p for p in eval_perts['calib'] if p in scouter_model.embd_idx_dict]
+missing = set(eval_perts['calib']) - set(calib_pert_available)
+if missing:
+    print(f'Calibration perturbations without embeddings: {sorted(missing)}')
+predict_and_save(
+    pert_list=calib_pert_available, ctrl_arr=ctrl_arr_pred, cell_line=pred_ds,
+    raw_counts=pred_ds_raw.obs['gene'].value_counts(), real_source=pred_ds_raw,
+    split_name='calib',
+)
+save_combined(results_dir, pred_ds)
