@@ -13,10 +13,10 @@ from metrics.perturb_metrics import compute_all_metrics_from_dfs
 
 ds_list = ['k562', 'rpe1', 'hepg2', 'jurkat']
 ds_csv = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
+    'k562':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_K562_splitted.csv',
+    'rpe1':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_RPE1_splitted.csv',
+    'hepg2':  '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_HepG2_splitted.csv',
+    'jurkat': '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_Jurkat_splitted.csv',
 }
 
 parser = argparse.ArgumentParser()
@@ -24,7 +24,7 @@ parser.add_argument('--task_id', type=int, required=True, choices=range(len(ds_l
 args = parser.parse_args()
 ds = ds_list[args.task_id]
 
-within_pred_dir = f'Scouter/Scouter/within_cond/prediction/{ds}'
+within_pred_dir = f'Scouter/result_split1/prediction/{ds}'
 calib_pred_dir  = 'calibration/sparsity_calibrated/Scouter'
 de_dir          = 'calibration/sparsity_de/Scouter'
 out_dir         = 'calibration/sparsity_metrics/Scouter'

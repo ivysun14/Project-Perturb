@@ -25,24 +25,12 @@ Arguments
 Usage (TranScouter, k562 held-out)
 -----------------------------------
     python calibrate_de_logreg_cross.py \\
-        --pred_de_calib  cross_cond/de_label/k562/k562_training_calib_pooled.csv \\
-        --pred_de_test   cross_cond/de_label/k562/k562-testcalib.csv \\
+        --pred_de_calib  TranScouter/result_split1/de_label/k562/k562_training_calib_pooled.csv \\
+        --pred_de_test   TranScouter/result_split1/de_label/k562/k562-testcalib.csv \\
         --truth          DE_DOC_RPE1_splitted.csv DE_DOC_HepG2_splitted.csv DE_DOC_Jurkat_splitted.csv \\
         --truth_test     DE_DOC_K562_splitted.csv \\
         --train_splits   train test \\
         --model TranScouter --dataset k562 --feature_set v1
-
-Usage (STATE, k562 held-out)
-------------------------------
-    python calibrate_de_logreg_cross.py \\
-        --pred_de_calib  STATE/results/k562/de_task2_pred.csv \\
-        --pred_de_test   STATE/results/k562/de_task1_merged_pred.csv \\
-        --truth          DE_DOC_RPE1_splitted.csv DE_DOC_HepG2_splitted.csv DE_DOC_Jurkat_splitted.csv \\
-        --truth_test     DE_DOC_K562_splitted.csv \\
-        --truth_gene_features DE_DOC_K562_splitted.csv \\
-        --train_splits   train test \\
-        --train_splits_extra train \\
-        --model STATE --dataset k562 --feature_set v1
 """
 
 import argparse

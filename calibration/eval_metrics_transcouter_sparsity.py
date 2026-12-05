@@ -13,10 +13,10 @@ from metrics.perturb_metrics import compute_all_metrics_from_dfs
 
 ds_list = ['k562', 'rpe1', 'hepg2', 'jurkat']
 ds_csv = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
+    'k562':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_K562_splitted.csv',
+    'rpe1':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_RPE1_splitted.csv',
+    'hepg2':  '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_HepG2_splitted.csv',
+    'jurkat': '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_Jurkat_splitted.csv',
 }
 
 parser = argparse.ArgumentParser()
@@ -26,7 +26,7 @@ ds = ds_list[args.task_id]
 
 calib_pred_dir  = 'calibration/sparsity_calibrated/TranScouter'
 de_dir          = 'calibration/sparsity_de/TranScouter'
-cross_pred_dir  = f'Scouter/Scouter/cross_cond/prediction/{ds}'
+cross_pred_dir  = f'TranScouter/result_split1/prediction/{ds}'
 out_dir         = 'calibration/sparsity_metrics/TranScouter'
 os.makedirs(out_dir, exist_ok=True)
 
@@ -34,7 +34,7 @@ gene_universe = set(pd.read_csv(
     '/projects/ychen756/project_perturb_data/common_gene_universe.csv',
     index_col=0)['gene_name'].tolist())
 
-with open('/projects/ychen756/project_perturb_data/dropped_test_perts.json') as f:
+with open('/projects/ychen756/project_perturb_data/split1_metrics/dropped_test_perts.json') as f:
     dropped_perts = set(json.load(f)[ds])
 
 print(f'\n=== {ds} / testcalib (sparsity-calibrated, TranScouter) ===')

@@ -61,10 +61,10 @@ DS_LIST = ['k562', 'rpe1', 'hepg2', 'jurkat']
 R_GRID  = [0.4, 0.6, 0.8, 1.0]
 
 DS_CSV = {
-    'k562':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_K562_splitted.csv',
-    'rpe1':   '/projects/ychen756/project_perturb_data/csv/DE_DOC_RPE1_splitted.csv',
-    'hepg2':  '/projects/ychen756/project_perturb_data/csv/DE_DOC_HepG2_splitted.csv',
-    'jurkat': '/projects/ychen756/project_perturb_data/csv/DE_DOC_Jurkat_splitted.csv',
+    'k562':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_K562_splitted.csv',
+    'rpe1':   '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_RPE1_splitted.csv',
+    'hepg2':  '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_HepG2_splitted.csv',
+    'jurkat': '/projects/ychen756/project_perturb_data/csv/split1/DE_DOC_Jurkat_splitted.csv',
 }
 
 # ─── Split definitions ────────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ def _scouter_splits():
     """4 splits: one per dataset (within-cond, single h5ad each)."""
     splits = []
     for ds in DS_LIST:
-        base = f'Scouter/Scouter/within_cond/prediction/{ds}'
+        base = f'Scouter/result_split1/prediction/{ds}'
         splits.append({
             'label':        f'{ds}_calib',
             'pred_h5ads':   [f'{base}/{ds}_calib_pred.h5ad'],
@@ -101,7 +101,7 @@ def _transcouter_splits():
     splits = []
     for pred_ds in DS_LIST:
         train_ds = [d for d in DS_LIST if d != pred_ds]
-        base = f'Scouter/Scouter/cross_cond/prediction/{pred_ds}'
+        base = f'TranScouter/result_split1/prediction/{pred_ds}'
         splits.append({
             'label':        f'{pred_ds}_calib_pooled',
             'pred_h5ads':   [f'{base}/{pred_ds}_{td}_calib_pred.h5ad' for td in train_ds],
@@ -116,19 +116,15 @@ def _transcouter_splits():
 
 
 def _state_splits():
-    """
-    4 splits: one per pred_ds, pooling 3 training cell lines' calib sets.
-    Paths are placeholders — update once STATE training finishes and the
-    exact h5ad filenames under STATE/results/{pred_ds}/eval_calib.ckpt/ are known.
-    """
+    """4 splits: one per pred_ds using zero-shot STATE split1 predictions."""
     splits = []
     for pred_ds in DS_LIST:
         train_ds = [d for d in DS_LIST if d != pred_ds]
-        base = f'STATE/results/{pred_ds}/eval_calib.ckpt'
+        base = f'STATE/zero_shot/result_split1/{pred_ds}/eval_best.ckpt'
         splits.append({
             'label':        f'{pred_ds}_calib_pooled',
-            'pred_h5ads':   [f'{base}/{pred_ds}_{td}_calib_pred.h5ad' for td in train_ds],
-            'real_h5ads':   [f'{base}/{pred_ds}_{td}_calib_real.h5ad' for td in train_ds],
+            'pred_h5ads':   [f'{base}/adata_pred.h5ad'],
+            'real_h5ads':   [f'{base}/adata_real.h5ad'],
             'truth_dses':   train_ds,
             'split_calib':  'calibration',
             'target_col':   'gene',

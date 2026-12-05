@@ -216,7 +216,7 @@ if __name__ == "__main__":
 
     rows = []
 
-    # evaluate on calibration split (in-sample sanity check)
+    # Evaluate on calibration split (in-sample).
     y_pred_calib = clf.predict(X_calib_final)
     prob_calib   = clf.predict_proba(X_calib_final)
     rows.append(evaluate(y_calib_final, y_pred_calib, "calibration (in-sample)", len(calib_merged)))

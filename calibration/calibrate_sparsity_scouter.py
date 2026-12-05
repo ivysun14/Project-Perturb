@@ -17,7 +17,7 @@ parser.add_argument('--task_id', type=int, required=True, choices=range(len(ds_l
 args = parser.parse_args()
 ds = ds_list[args.task_id]
 
-pred_dir = f'Scouter/Scouter/within_cond/prediction/{ds}'
+pred_dir = f'Scouter/result_split1/prediction/{ds}'
 out_dir  = 'calibration/sparsity_calibrated/Scouter'
 os.makedirs(out_dir, exist_ok=True)
 

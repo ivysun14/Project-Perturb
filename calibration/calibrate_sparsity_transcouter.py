@@ -20,7 +20,7 @@ args = parser.parse_args()
 pred_ds   = ds_list[args.task_id]
 train_dss = [ds for ds in ds_list if ds != pred_ds]
 
-pred_dir = f'Scouter/Scouter/cross_cond/prediction/{pred_ds}'
+pred_dir = f'TranScouter/result_split1/prediction/{pred_ds}'
 out_dir  = 'calibration/sparsity_calibrated/TranScouter'
 os.makedirs(out_dir, exist_ok=True)
 

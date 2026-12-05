@@ -23,8 +23,8 @@ def calibrate_zeros(
     For each gene g:
         1. Compute zero ratio in control cells:
                z_g = (# zeros in control cells) / (# control cells)
-        2. Define a calibration quantile. Ratio is a hyperparameter:
-               q_g = z_g * {ratio}
+        2. Define a calibration quantile. Ratio is a nonnegative hyperparameter:
+               q_g = min(z_g * {ratio}, 1)
         3. Compute threshold (pooled across all perturbed cells):
                T_g = quantile(X_pert[:, g], q_g)
         4. Set values below threshold to zero:
@@ -47,7 +47,7 @@ def calibrate_zeros(
     X_pert_calibrated = X_pert.copy()
     Q = 0
     for g in range(n_genes):
-        q = zero_ratios[g] * ratio
+        q = min(zero_ratios[g] * ratio, 1.0)
         threshold = np.quantile(X_pert[:, g], q)
         X_pert_calibrated[:, g] = np.where(
             X_pert[:, g] <= threshold,
@@ -70,7 +70,7 @@ def main():
     parser.add_argument("--input", required=True, help="Path to predicted h5ad.")
     parser.add_argument("--target_col", default="pert", help="obs column for perturbation identity.")
     parser.add_argument("--control_name", default="non-targeting", help="Control label in target_col.")
-    parser.add_argument("--ratio", type=float, default=0.8, help="Calibration strength in [0, 1].")
+    parser.add_argument("--ratio", type=float, default=0.8, help="Nonnegative calibration ratio (q_g = min(ratio * z_g, 1)).")
     parser.add_argument("--out_dir", help="Output directory.")
     args = parser.parse_args()
 
