@@ -51,7 +51,7 @@ def main():
     args = parser.parse_args()
 
     # Statistics kept as text so they are written back unchanged
-    df = pd.read_csv(os.path.join(DATA_DIR, f"DE_DOC_{args.dataset}_splitted.csv"),
+    df = pd.read_csv(os.path.join(DATA_DIR, "split1", f"DE_DOC_{args.dataset}_splitted.csv"),
                      dtype={"p_value": str, "logFC": str, "log2FC": str})
     orig = df.drop_duplicates("pert").set_index("pert")["split_calib"]
     orig_eval = orig.index[orig != "train"].tolist()

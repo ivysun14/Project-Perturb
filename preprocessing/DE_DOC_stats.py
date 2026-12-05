@@ -165,23 +165,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(f"Loading AnnData from {args.adata}...")
 
-    # Use this only when processing Replogle K562-essential data
-    # zip_path = args.adata
-    # with ZipFile(zip_path) as zf, tempfile.TemporaryDirectory() as tmp:
-    #     name = [n for n in zf.namelist() if n.lower().endswith(".h5ad")][0]
-    #     h5ad_path = zf.extract(name, path=tmp)
-    #     adata = ad.read_h5ad(h5ad_path)
+    # Load AnnData and average duplicate gene columns if present.
     
     adata = ad.read_h5ad(args.adata)
     print(f"Loaded: {adata.shape[0]} cells x {adata.shape[1]} genes")
     adata.obs.rename(columns={"gene": "target_gene"}, inplace=True)
     adata = resolve_repeats(adata, gene_row="gene_name")
-    
-    # Use this only when processing hESC dataset
-    # if args.gene_row not in adata.var.columns:
-    #     # Create gene_name column in var if it doesn't exist
-    #     print(f"Creating '{args.gene_row}' column in adata.var from index...")
-    #     adata.var[args.gene_row] = adata.var.index
 
     sc.pp.normalize_total(adata, target_sum=1e4, key_added="size_factors")
     sc.pp.log1p(adata)

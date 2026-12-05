@@ -12,12 +12,12 @@ _DATA_DIR = "/projects/ychen756/project_perturb_data"
 GENE_UNIVERSE_CSV = os.path.join(_DATA_DIR, 'common_gene_universe.csv')
 
 # Per-dataset list of test+calib perturbations to drop before cross-cell-line evaluation.
-DROPPED_PERTS_JSON = os.path.join(_DATA_DIR, 'dropped_test_perts.json')
+DROPPED_PERTS_JSON = os.path.join(_DATA_DIR, 'split1_metrics', 'dropped_test_perts.json')
 
 DATASETS = {
     'k562': {
         'h5ad':        os.path.join(_DATA_DIR, 'h5ad_objects', 'K562_raw.h5ad'),
-        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'DE_DOC_K562_splitted.csv'),
+        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'split1', 'DE_DOC_K562_splitted.csv'),
         'target_col':  'gene',
         'control_key': 'non-targeting',
         'gene_name_col': 'gene_name',
@@ -25,7 +25,7 @@ DATASETS = {
     },
     'hepg2': {
         'h5ad':        os.path.join(_DATA_DIR, 'h5ad_objects', 'HepG2_raw.h5ad'),
-        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'DE_DOC_HepG2_splitted.csv'),
+        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'split1', 'DE_DOC_HepG2_splitted.csv'),
         'target_col':  'gene',
         'control_key': 'non-targeting',
         'gene_name_col': 'gene_name',
@@ -33,7 +33,7 @@ DATASETS = {
     },
     'jurkat': {
         'h5ad':        os.path.join(_DATA_DIR, 'h5ad_objects', 'Jurkat_raw.h5ad'),
-        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'DE_DOC_Jurkat_splitted.csv'),
+        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'split1', 'DE_DOC_Jurkat_splitted.csv'),
         'target_col':  'gene',
         'control_key': 'non-targeting',
         'gene_name_col': 'gene_name',
@@ -41,7 +41,7 @@ DATASETS = {
     },
     'rpe1': {
         'h5ad':        os.path.join(_DATA_DIR, 'h5ad_objects', 'RPE1_raw.h5ad'),
-        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'DE_DOC_RPE1_splitted.csv'),
+        'de_csv':      os.path.join(_DATA_DIR, 'csv', 'split1', 'DE_DOC_RPE1_splitted.csv'),
         'target_col':  'gene',
         'control_key': 'non-targeting',
         'gene_name_col': 'gene_name',
@@ -66,27 +66,27 @@ PRED_PATHS = {
     'Scouter': {
         ds: {
             'pred': (
-                os.path.join(_PROJECT_ROOT, f'Scouter/prediction/{ds}/{ds}_calib_pred.h5ad'),
-                os.path.join(_PROJECT_ROOT, f'Scouter/prediction/{ds}/{ds}_test_pred.h5ad'),
+                os.path.join(_PROJECT_ROOT, f'Scouter/result_split1/prediction/{ds}/{ds}_calib_pred.h5ad'),
+                os.path.join(_PROJECT_ROOT, f'Scouter/result_split1/prediction/{ds}/{ds}_test_pred.h5ad'),
             ),
             'real': (
-                os.path.join(_PROJECT_ROOT, f'Scouter/prediction/{ds}/{ds}_calib_real.h5ad'),
-                os.path.join(_PROJECT_ROOT, f'Scouter/prediction/{ds}/{ds}_test_real.h5ad'),
+                os.path.join(_PROJECT_ROOT, f'Scouter/result_split1/prediction/{ds}/{ds}_calib_real.h5ad'),
+                os.path.join(_PROJECT_ROOT, f'Scouter/result_split1/prediction/{ds}/{ds}_test_real.h5ad'),
             ),
         }
         for ds in ['k562', 'rpe1', 'hepg2', 'jurkat']
     },
     'TranScouter': {
         ds: {
-            'pred': os.path.join(_PROJECT_ROOT, f'TranScouter/prediction/{ds}/{ds}_testcalib_pred.h5ad'),
-            'real': os.path.join(_PROJECT_ROOT, f'TranScouter/prediction/{ds}/{ds}_testcalib_real.h5ad'),
+            'pred': os.path.join(_PROJECT_ROOT, f'TranScouter/result_split1/prediction/{ds}/{ds}_testcalib_pred.h5ad'),
+            'real': os.path.join(_PROJECT_ROOT, f'TranScouter/result_split1/prediction/{ds}/{ds}_testcalib_real.h5ad'),
         }
         for ds in ['k562', 'rpe1', 'hepg2', 'jurkat']
     },
     'STATE': {
         ds: {
-            'pred': os.path.join(_PROJECT_ROOT, f'STATE/results/{ds}/eval_task1_merged.ckpt/adata_pred.h5ad'),
-            'real': os.path.join(_PROJECT_ROOT, f'STATE/results/{ds}/eval_task1_merged.ckpt/adata_real.h5ad'),
+            'pred': os.path.join(_PROJECT_ROOT, f'STATE/zero_shot/result_split1/{ds}/eval_best.ckpt/adata_pred.h5ad'),
+            'real': os.path.join(_PROJECT_ROOT, f'STATE/zero_shot/result_split1/{ds}/eval_best.ckpt/adata_real.h5ad'),
         }
         for ds in ['k562', 'rpe1', 'hepg2', 'jurkat']
     },
@@ -94,11 +94,18 @@ PRED_PATHS = {
 
 # Post-calibration (sparsity) prediction h5ad paths
 CALIB_PATHS = {
-    model: {
-        ds: os.path.join(_PROJECT_ROOT, f'calibration/sparsity_calibrated/{model}/{ds}_testcalib_pred.h5ad')
+    'Scouter': {
+        ds: os.path.join(_PROJECT_ROOT, f'calibration/sparsity_calibrated/Scouter/{ds}_testcalib_pred.h5ad')
         for ds in ['k562', 'rpe1', 'hepg2', 'jurkat']
-    }
-    for model in ['Scouter', 'TranScouter', 'STATE']
+    },
+    'TranScouter': {
+        ds: os.path.join(_PROJECT_ROOT, f'calibration/sparsity_calibrated/TranScouter/{ds}_testcalib_pred.h5ad')
+        for ds in ['k562', 'rpe1', 'hepg2', 'jurkat']
+    },
+    'STATE': {
+        ds: os.path.join(_PROJECT_ROOT, f'STATE/zero_shot/result_split1/sparsity/{ds}/adata_pred_sparsity.h5ad')
+        for ds in ['k562', 'rpe1', 'hepg2', 'jurkat']
+    },
 }
 
 
@@ -107,7 +114,7 @@ def load_scouter_pred(ds, kind='pred'):
     Load and concatenate Scouter calib + test h5ads into one AnnData.
 
     Test split is filtered to non-control cells before concatenation, matching
-    the convention in scouter_metric_full.py.
+    the convention in step03_scouter_metric_full.py.
     """
     import anndata as ad
     import scanpy as sc
