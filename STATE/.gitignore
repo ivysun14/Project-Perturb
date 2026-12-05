@@ -1,5 +1,11 @@
 pert_coverage/
-perturbQA_zero_shot/
-zero_shot/
 results/
 training_data/
+archive_fewshot/
+zero_shot/result_split*/
+zero_shot/logs/
+zero_shot/training_data/
+zero_shot/dropped_perts_split2_state.json
+perturbQA_zero_shot/results/
+perturbQA_zero_shot/training_data/
+perturbQA_zero_shot/logs/

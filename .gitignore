@@ -77,3 +77,9 @@ wikicrow_embeddings/
 .claude/
 report.md
 preprocessing/results
+metrics/hepg2/
+metrics/jurkat/
+metrics/k562/
+metrics/rpe1/
+metrics/perturb_metrics_calibrated.py
+metrics/.go_R/

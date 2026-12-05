@@ -19,3 +19,10 @@ sparsity_metrics/
 # old scripts
 eval_metrics.py
 eval_metrics.sh
+
+# sensitivity run outputs
+sensitivity/STATE_cross/
+sensitivity/Scouter_within/
+sensitivity/TranScouter_cross/
+sensitivity/logs/
+sensitivity/*.json
