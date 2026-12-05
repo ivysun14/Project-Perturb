@@ -23,6 +23,7 @@ from sklearn.metrics import classification_report
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+from preprocessing.label_columns import read_de_csv
 
 KNN_COLOR = {1: "#2F6DB3", 10: "#5B8CCB"}  # manuscript 1-NN / 10-NN colors
 from majority_vote.analysis_utility import plot_data_summary
@@ -38,7 +39,7 @@ from analysis_utility import (
 )
 
 
-def load_de_doc_file(file_path: str, splits: List[str]) -> pd.DataFrame:
+def load_de_doc_file(file_path: str, splits: List[str], label_column: str = "label") -> pd.DataFrame:
     """
     Load a DE_DOC CSV and return rows matching any of the requested split_calib values.
 
@@ -46,7 +47,7 @@ def load_de_doc_file(file_path: str, splits: List[str]) -> pd.DataFrame:
         file_path: Path to DE_DOC CSV with 'split_calib' column
         splits: List of split labels to include, e.g. ['train', 'test'] or ['calibration']
     """
-    df = pd.read_csv(file_path)
+    df = read_de_csv(file_path, label_column)
     print(f"\nLoaded: {file_path}")
     print(f"  Total pairs: {len(df)}")
     print(f"  Non-DE(0): {(df['label']==0).sum()}  "
@@ -341,6 +342,7 @@ if __name__ == "__main__":
     parser.add_argument('--output_dir', type=str, default='results', help='Output directory')
     parser.add_argument('--subsample', type=int, default=None, help='Subsample N perts per dataset for quick testing')
 
+    parser.add_argument("--label_column", default="label", help="DE label column to use; default preserves original labels")
     args = parser.parse_args()
 
     if len(args.train_de_doc_file) != len(args.train_dataset_name):
@@ -401,14 +403,14 @@ if __name__ == "__main__":
     train_dfs = []
     for fp, name in zip(args.train_de_doc_file, args.train_dataset_name):
         print(f"\n  [{name}]")
-        train_dfs.append(load_de_doc_file(fp, splits=['train', 'test']))
+        train_dfs.append(load_de_doc_file(fp, label_column=args.label_column, splits=['train', 'test']))
 
     # Load held-out cell line: calibration and test splits separately
     print(f"\n{'='*70}")
     print(f"Loading target dataset: {args.test_dataset_name} (calibration + test splits)")
     print(f"{'='*70}")
-    calib_df = load_de_doc_file(args.test_de_doc_file, splits=['calibration'])
-    test_df  = load_de_doc_file(args.test_de_doc_file, splits=['test'])
+    calib_df = load_de_doc_file(args.test_de_doc_file, label_column=args.label_column, splits=['calibration'])
+    test_df  = load_de_doc_file(args.test_de_doc_file, label_column=args.label_column, splits=['test'])
     gene_universe = set(pd.read_csv(args.gene_universe)['gene_name'])
     with open(args.dropped_perts) as f:
         dropped_perts = set(json.load(f)[args.test_dataset_name.lower()])

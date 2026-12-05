@@ -34,8 +34,8 @@ METRICS_OUT = Path("KNN_sensitivity_perturbQA_cross_expr/cross_sensitivity_metri
 ZERO_NB_OUT = Path("KNN_sensitivity_perturbQA_cross_expr/zero_neighbor_pcts.csv")
 
 DATA_DIR           = Path("/projects/ychen756/project_perturb_data")
-GENE_UNIVERSE_CSV  = DATA_DIR / "common_gene_universe_QA.csv"
-DROPPED_PERTS_JSON = DATA_DIR / "dropped_test_perts_QA.json"
+GENE_UNIVERSE_CSV  = DATA_DIR / "perturbqa_metrics" / "common_gene_universe_QA.csv"
+DROPPED_PERTS_JSON = DATA_DIR / "perturbqa_metrics" / "dropped_test_perts_QA.json"
 
 # {dataset}_{mode}_k{K}_covfilt_knn_transfer_predictions.csv
 FNAME_RE = re.compile(

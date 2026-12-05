@@ -342,8 +342,6 @@ class ErrorAnalyzer:
 
         Return:
             Dictionary of gene expression error analysis results separated by error type.
-        
-        TODO: Need to verify this function, so far not put into use!
         """
 
         if self.adata is None:

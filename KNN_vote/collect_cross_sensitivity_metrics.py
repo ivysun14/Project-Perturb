@@ -37,7 +37,7 @@ OUT_PATH     = Path("KNN_sensitivity_full_cross_expr/cross_sensitivity_metrics.c
 
 DATA_DIR = Path("/projects/ychen756/project_perturb_data")
 GENE_UNIVERSE_CSV  = DATA_DIR / "common_gene_universe.csv"
-DROPPED_PERTS_JSON = DATA_DIR / "dropped_test_perts.json"
+DROPPED_PERTS_JSON = DATA_DIR / "split1_metrics" / "dropped_test_perts.json"
 
 # Regex: {dataset}_{mode}_k{K}_covfilt_knn_transfer_predictions_combined.csv
 FNAME_RE = re.compile(

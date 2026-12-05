@@ -42,6 +42,7 @@ from sklearn.exceptions import ConvergenceWarning
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+from preprocessing.label_columns import read_de_csv
 
 LR_COLOR = "#52B7B0"  # manuscript LogReg color
 from majority_vote.analysis_utility import plot_data_summary
@@ -345,6 +346,7 @@ if __name__ == "__main__":
     parser.add_argument('--max_iter', type=int, default=1000, help='Max solver iterations')
     parser.add_argument('--random_seed', type=int, default=305, help='Random seed')
 
+    parser.add_argument("--label_column", default="label", help="DE label column to use; default preserves original labels")
     args = parser.parse_args()
 
     # Validate mode
@@ -380,7 +382,7 @@ if __name__ == "__main__":
     # Data loading                                                         #
     # ------------------------------------------------------------------ #
     if within_mode:
-        df = pd.read_csv(args.de_doc_file)
+        df = read_de_csv(args.de_doc_file, args.label_column)
         if 'split_calib' not in df.columns:
             raise ValueError("CSV must have a 'split_calib' column")
         train_df = df[df['split_calib'] == 'train'].reset_index(drop=True)
@@ -393,7 +395,7 @@ if __name__ == "__main__":
         print(f"\nLoading {len(train_paths)} training cell line file(s):")
         train_dfs = []
         for path in train_paths:
-            cell_df = pd.read_csv(path)
+            cell_df = read_de_csv(path, args.label_column)
             if 'split_calib' not in cell_df.columns:
                 raise ValueError(f"CSV '{path}' must have a 'split_calib' column")
             cell_train = cell_df[cell_df['split_calib'].isin(['train', 'test'])].reset_index(drop=True)
@@ -403,7 +405,7 @@ if __name__ == "__main__":
         print("\nMerging training sets via majority vote ...")
         train_df = merge_train_sets(train_dfs, args.random_seed)
 
-        test_cell_df = pd.read_csv(args.test_de_doc_file)
+        test_cell_df = read_de_csv(args.test_de_doc_file, args.label_column)
         if 'split_calib' not in test_cell_df.columns:
             raise ValueError(f"CSV '{args.test_de_doc_file}' must have a 'split_calib' column")
         gene_universe = set(pd.read_csv(args.gene_universe)['gene_name'])

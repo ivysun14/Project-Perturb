@@ -27,11 +27,12 @@ from analysis_utility import (
 from error_utility import run_error_analysis_from_results
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+from preprocessing.label_columns import read_de_csv
 
 MV_COLOR = "#798FA7"  # manuscript majority vote edge color
 
 
-def load_de_doc_file(file_path: str) -> pd.DataFrame:
+def load_de_doc_file(file_path: str, label_column: str = "label") -> pd.DataFrame:
     """
     Load a combined DE+DOC CSV file.
 
@@ -41,7 +42,7 @@ def load_de_doc_file(file_path: str) -> pd.DataFrame:
     Returns:
         Full DataFrame with split_calib column
     """
-    df = pd.read_csv(file_path)
+    df = read_de_csv(file_path, label_column)
 
     print(f"Loaded DE+DOC file: {len(df)} perturbation-gene pairs")
     print(f"  Non-DE (0): {(df['label'] == 0).sum()}")
@@ -79,6 +80,7 @@ if __name__ == "__main__":
     parser.add_argument('--output_dir', type=str, default='results', help='Output directory for results')
     parser.add_argument('--gene_universe', type=str, required=True, help='CSV with gene_name column; evaluation keeps these genes')
     parser.add_argument('--dropped_perts', type=str, required=True, help='JSON {dataset: [perts]}; evaluation drops these perts')
+    parser.add_argument("--label_column", default="label", help="DE label column to use; default preserves original labels")
     args = parser.parse_args()
 
     if len(args.de_doc_file_train) != len(args.dataset_name_train):
@@ -97,7 +99,7 @@ if __name__ == "__main__":
     train_dfs = []
     for file_path, name in zip(args.de_doc_file_train, args.dataset_name_train):
         print(f"\nLoading training dataset: {name}")
-        df = load_de_doc_file(file_path)
+        df = load_de_doc_file(file_path, args.label_column)
         # Use train (60%) + test (20%) splits of source cell lines for training
         source_train = df[df['split_calib'].isin(['train', 'test'])]
         print(f"  Using {len(source_train)} rows (train+test splits)")
@@ -108,7 +110,7 @@ if __name__ == "__main__":
 
     # Load held-out cell line and split into calib / test
     print(f"\nLoading held-out test dataset: {args.dataset_name_test}")
-    test_full = load_de_doc_file(args.de_doc_file_test)
+    test_full = load_de_doc_file(args.de_doc_file_test, args.label_column)
     gene_universe = set(pd.read_csv(args.gene_universe)['gene_name'])
     with open(args.dropped_perts) as f:
         dropped = set(json.load(f)[args.dataset_name_test.lower()])

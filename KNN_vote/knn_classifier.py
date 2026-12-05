@@ -40,6 +40,7 @@ from sklearn.metrics import classification_report
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.class_metrics import compute_3class_metrics
 from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+from preprocessing.label_columns import read_de_csv
 
 KNN_COLOR = {1: "#2F6DB3", 10: "#5B8CCB"}  # manuscript 1-NN / 10-NN colors
 from majority_vote.analysis_utility import plot_data_summary
@@ -56,7 +57,7 @@ from analysis_utility import (
 )
 
 
-def load_de_doc_file(file_path: str) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def load_de_doc_file(file_path: str, label_column: str = "label") -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Load DE_DOC CSV file and return the 60/20/20 train/calib/test splits
     using the 'split_calib' column.
@@ -67,7 +68,7 @@ def load_de_doc_file(file_path: str) -> Tuple[pd.DataFrame, pd.DataFrame, pd.Dat
     Returns:
         Tuple of (train_df, calib_df, test_df)
     """
-    df = pd.read_csv(file_path)
+    df = read_de_csv(file_path, label_column)
 
     print(f"\nLoaded DE+DOC file: {len(df)} perturbation-gene pairs")
     print(f"3-Class label distribution:")
@@ -448,6 +449,7 @@ if __name__ == "__main__":
     parser.add_argument('--subsample', type=int, default=None, help='Subsample perturbations per train and test data for quick check of the algorithm (default: None = use all)')
     parser.add_argument('--sensitivity_analysis', action='store_true', help='Run sensitivity analysis for co-path zero-neighbor uncertain pairs (sets uncertain pairs to class 1 and class 2 respectively)')
 
+    parser.add_argument("--label_column", default="label", help="DE label column to use; default preserves original labels")
     args = parser.parse_args()
 
     # Validate: exactly one of --embedding_file or --copath_file must be provided
@@ -473,7 +475,7 @@ if __name__ == "__main__":
     os.makedirs(args.output_dir, exist_ok=True)
     error_dir = os.path.join(os.path.dirname(args.output_dir) or ".", "error_analysis")
     os.makedirs(error_dir, exist_ok=True)
-    train_df, calib_df, test_df = load_de_doc_file(args.de_doc_file)
+    train_df, calib_df, test_df = load_de_doc_file(args.de_doc_file, args.label_column)
 
     # TESTING PURPOSE ONLY: subsample a small amount of train and test perturbations for quick check
     if args.subsample is not None:

@@ -33,11 +33,12 @@ from analysis_utility import (
 from error_utility import run_error_analysis_from_results
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics.curve_metrics import class_and_curve_metrics, plot_curves
+from preprocessing.label_columns import read_de_csv
 
 MV_COLOR = "#798FA7"  # manuscript majority vote edge color
 
 
-def load_de_doc_file(file_path: str) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def load_de_doc_file(file_path: str, label_column: str = "label") -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """
     Load DE+DOC CSV file and return the 60/20/20 train/calib/test splits
     using the 'split_calib' column.
@@ -48,7 +49,7 @@ def load_de_doc_file(file_path: str) -> Tuple[pd.DataFrame, pd.DataFrame, pd.Dat
     Returns:
         Tuple of (train_df, calib_df, test_df)
     """
-    df = pd.read_csv(file_path)
+    df = read_de_csv(file_path, label_column)
 
     print(f"Loaded DE+DOC file: {len(df)} perturbation-gene pairs")
     print(f"\n3-Class label distribution:")
@@ -92,6 +93,7 @@ if __name__ == "__main__":
                         default='DE_full_within_expr/results',
                         help='Output directory for results')
 
+    parser.add_argument("--label_column", default="label", help="DE label column to use; default preserves original labels")
     args = parser.parse_args()
     error_dir = os.path.join(os.path.dirname(args.output_dir), 'error_analysis')
     os.makedirs(args.output_dir, exist_ok=True)
@@ -102,7 +104,7 @@ if __name__ == "__main__":
     print("="*70)
 
     print("\nLoading data...")
-    train_df, calib_df, test_df = load_de_doc_file(args.de_doc_file)
+    train_df, calib_df, test_df = load_de_doc_file(args.de_doc_file, args.label_column)
     combined_df = pd.concat([calib_df, test_df], ignore_index=True)
     print(f"\nTrain set size:    {len(train_df)}")
     print(f"Calib set size:    {len(calib_df)}")

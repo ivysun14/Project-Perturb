@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 from pathlib import Path
 
-DATA_DIR    = Path("/projects/ychen756/project_perturb_data/csv")
+DATA_DIR    = Path("/projects/ychen756/project_perturb_data/csv/split1")
 KNN_DIR     = Path(os.path.join(_REPO, 'KNN_vote'))
 WIKICROW_DIR = Path("/projects/ychen756/project_perturb_data/embedding/wikicrow_embeddings")
 

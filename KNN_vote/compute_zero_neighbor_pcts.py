@@ -32,7 +32,7 @@ WITHIN_RESULTS = Path("KNN_sensitivity_full_within_expr/results")
 CROSS_RESULTS  = Path("KNN_sensitivity_full_cross_expr/results")
 DATA_DIR       = Path("/projects/ychen756/project_perturb_data")
 GENE_UNIVERSE_CSV  = DATA_DIR / "common_gene_universe.csv"
-DROPPED_PERTS_JSON = DATA_DIR / "dropped_test_perts.json"
+DROPPED_PERTS_JSON = DATA_DIR / "split1_metrics" / "dropped_test_perts.json"
 
 WITHIN_RE = re.compile(
     r"^(?P<dataset>.+?)_(?P<mode>genept|esm2|wikicrow|copath)_k(?P<k>\d+)"
