@@ -43,7 +43,7 @@ def wasserstein_distances(pred_dist: np.ndarray, real_dist: np.ndarray):
 def expression_metrics(pred_ad, real_ad, pert_col='gene', skip_wasserstein=False):
     """
     Compute expression-level metrics. These includes:
-        MAE, MSE       -> following formulation in STATE
+        MAE, MSE       -> mean error over evaluated perturbations and gene columns
         pearson_global —> one correlation over all (pert, gene) entries flattened
         pearson_delta  -> following formulation in STATE
         pearson_per_pert —> for each pert, correlate its gene profile (n_genes,);
@@ -59,11 +59,11 @@ def expression_metrics(pred_ad, real_ad, pert_col='gene', skip_wasserstein=False
     real_means = np.vstack([mean_expr(real_ad, p, pert_col) for p in perts])
     n_perts, n_genes = pred_means.shape
 
-    # MAE: mean over perts of per-pert L1 norm (sum of |diff| over genes)
-    # MSE: mean over perts of per-pert squared L2 norm (sum of diff² over genes)
+    # Normalize both the perturbation and gene dimensions. G is the actual
+    # aligned expression-column count, including distinct IDs sharing a symbol.
     diff = pred_means - real_means
-    mae = float(np.mean(np.sum(np.abs(diff), axis=1)))
-    mse = float(np.mean(np.sum(diff ** 2,    axis=1)))
+    mae = float(np.mean(np.sum(np.abs(diff), axis=1))) / n_genes
+    mse = float(np.mean(np.sum(diff ** 2,    axis=1))) / n_genes
 
     # Global pearson correlation: single correlation over all (pert, gene) entries
     # ravel() flattens 2D array into 1D
@@ -135,17 +135,19 @@ def _top_k_degs(de_df, pert, k=None):
 
 def de_overlap(de_pred_df, de_real_df, k=None):
     """
-    Calculate DE overlap accuracy. When k=None, k is set to N where N is the
-    number of true DEGs per-perturbation. For each perturbation that have at
-    least 1 true DEG, an overlap score is calculated, and a final metric averaged 
-    over perturbations is reported.
+    Average significance-filtered DE-set recovery over reference-positive perts.
 
-    Overlap_{t,k} = |G_t_true^(k) ∩ G_t_pred^(k)| / k
+    With finite k, select up to k genes independently from each DE list and
+    divide the intersection size by min(k, N), where N is the reference DE count.
+    In particular, a short reference list does not reduce the attainable score.
+    The predicted-list budget remains k even when N < k; it is not reduced to N.
+    With k=None, select up to N predicted DE genes and divide by N (overlap@N).
+    Reference and prediction are ranked by their own absolute log2FC values.
+    Directions are pooled. Reference-zero perts are excluded; empty predicted
+    DE lists receive zero. If no perts are included, return NaN.
     """
     pred_perts = set(de_pred_df['pert'].unique())
-    # fixed a behavioral bug here: previously if we loop over every perturbation in
-    # the true_de_df, a perturbation never predicted in the cross-cell-line tasks will
-    # simply get overlap = 0, artifically deflate the de_overlap metric.
+    # Restrict to perturbations present in both predicted and reference DE tables.
     perts = [p for p in de_real_df['pert'].unique() if p in pred_perts]
     n_excluded = de_real_df['pert'].nunique() - len(perts)
     if n_excluded > 0:
@@ -159,7 +161,8 @@ def de_overlap(de_pred_df, de_real_df, k=None):
         effective_k = len(true_degs) if k is None else k
         true_top = true_degs[:effective_k]
         pred_top = _top_k_degs(de_pred_df, pert, k=effective_k)
-        overlaps.append(len(set(true_top) & set(pred_top)) / effective_k)
+        denominator = len(true_top)  # N for overlap@N; min(k, N) for finite k.
+        overlaps.append(len(set(true_top) & set(pred_top)) / denominator)
     return float(np.mean(overlaps)) if overlaps else float('nan')
 
 
